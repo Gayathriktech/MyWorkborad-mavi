@@ -174,7 +174,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (t.data) setTenant(toTenant(t.data));
     const teamUsers = (team.data || []).map(toUser);
     setUsers(teamUsers);
-    const projs = (p.data || []).map(toProject);
+    let projs = (p.data || []).map(toProject);
+    // A brand-new organization has no projects yet: give the admin a "General" one to start with.
+    if (admin && !p.error && projs.length === 0) {
+      const general = {
+        id: uuid(), tenant_id: me.tenant_id, key: 'GEN', name: 'General',
+        description: 'Default project', lead_id: meUser.id, color: '#4f46e5', status: 'active',
+      };
+      const { error: genErr } = await supabase.from('projects').insert(general);
+      if (!genErr) projs = [toProject(general)];
+    }
     setProjects(projs);
     setProjectMembers((pm.data || []).map((r: any) => ({ projectId: r.project_id, userId: r.user_id })));
     setSprints((s.data || []).map(toSprint));
@@ -395,7 +404,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       updatedAt: now(),
     };
     if (!hasProject) {
-      showToast('There is no project yet. Ask your admin to create one and add you to it.');
+      showToast(isAdmin || isLead
+        ? 'Create a project first: Team & Access → New project.'
+        : 'You are not in any project yet. Ask your admin to add you to one.');
       return task;
     }
     setTasks(prev => [task, ...prev]);
