@@ -1,433 +1,276 @@
 import React, { useState } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { User, UserRole } from '../../types';
-import { 
-  Users, 
-  UserPlus, 
-  ShieldCheck, 
-  ArrowRightLeft, 
-  Clock, 
-  Layers, 
-  Mail, 
-  Phone, 
-  Briefcase,
-  AlertTriangle,
-  CheckCircle,
-  Sparkles
-} from 'lucide-react';
+import { UserRole } from '../../types';
+import { roleLabel } from '../layout/Header';
+import { Users, UserPlus, ArrowRightLeft, Clock, FolderPlus, ShieldCheck, Mail } from 'lucide-react';
+
+const field = 'w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white';
+
+const RoleBadge: React.FC<{ role: UserRole }> = ({ role }) =>
+  role === 'user' ? null : (
+    <span className={`text-[9px] px-1.5 py-0.5 rounded font-mono ${role === 'admin' ? 'bg-purple-500/20 text-purple-300' : 'bg-blue-500/20 text-blue-300'}`}>
+      {roleLabel(role)}
+    </span>
+  );
 
 export const TeamManagement: React.FC = () => {
-  const { 
-    tenantUsers, 
-    activeTenant, 
-    tenantTasks, 
-    currentUser, 
-    addUser, 
-    updateUserRole, 
-    reassignAllTasks 
+  const {
+    tenantUsers, activeTenant, tenantTasks, currentUser, isAdmin, isLead,
+    inviteUser, updateUserRole, reassignAllTasks,
+    tenantProjects, projectMembers, setProjectMember, createProject,
   } = useWorkspace();
 
-  const [isAddingUser, setIsAddingUser] = useState(false);
-  const [isReassigning, setIsReassigning] = useState(false);
+  const [panel, setPanel] = useState<'none' | 'invite' | 'reassign' | 'project'>('none');
+  const [busy, setBusy] = useState(false);
 
-  // New user form states
+  // Invite form
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState<UserRole>('member');
-  const [department, setDepartment] = useState('Engineering');
+  const [role, setRole] = useState<UserRole>('user');
+  const [department, setDepartment] = useState('');
   const [title, setTitle] = useState('');
-  const [hourlyCapacity, setHourlyCapacity] = useState(40);
-  const [phone, setPhone] = useState('');
 
-  // Reassign modal states
-  const [fromUserId, setFromUserId] = useState(tenantUsers[0]?.id || '');
-  const [toUserId, setToUserId] = useState(tenantUsers[1]?.id || '');
+  // Project form
+  const [projName, setProjName] = useState('');
+  const [projDesc, setProjDesc] = useState('');
 
-  // Calculate workloads per user
-  const userWorkloadStats = tenantUsers.map(user => {
-    const userTasks = tenantTasks.filter(t => t.assigneeId === user.id && t.status !== 'done');
-    const openPoints = userTasks.reduce((sum, t) => sum + t.storyPoints, 0);
-    const capacityStatus = openPoints > 15 ? 'overloaded' : openPoints >= 8 ? 'balanced' : 'available';
+  // Reassign
+  const [fromUserId, setFromUserId] = useState('');
+  const [toUserId, setToUserId] = useState('');
 
-    return {
-      user,
-      taskCount: userTasks.length,
-      openPoints,
-      capacityStatus,
-    };
+  const canManageProject = (projectId: string) =>
+    isAdmin || (isLead && tenantProjects.find(p => p.id === projectId)?.leadId === currentUser?.id);
+  const managedProjects = tenantProjects.filter(p => canManageProject(p.id));
+  const isMember = (projectId: string, userId: string) =>
+    projectMembers.some(m => m.projectId === projectId && m.userId === userId) ||
+    tenantProjects.find(p => p.id === projectId)?.leadId === userId;
+
+  const handleInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    const ok = await inviteUser({ email: email.trim(), name: name.trim(), role, department, title });
+    setBusy(false);
+    if (ok) {
+      setPanel('none');
+      setName(''); setEmail(''); setTitle(''); setDepartment(''); setRole('user');
+    }
+  };
+
+  const handleCreateProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!projName.trim()) return;
+    setBusy(true);
+    const p = await createProject(projName.trim(), projDesc.trim());
+    setBusy(false);
+    if (p) { setPanel('none'); setProjName(''); setProjDesc(''); }
+  };
+
+  const stats = tenantUsers.map(user => {
+    const open = tenantTasks.filter(t => t.assigneeId === user.id && t.status !== 'done');
+    const points = open.reduce((s, t) => s + t.storyPoints, 0);
+    return { user, count: open.length, points, load: points > 15 ? 'overloaded' : points >= 8 ? 'balanced' : 'available' };
   });
 
-  const handleAddUser = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name || !email) return;
+  // ----- Users and Team Leads without project rights: names only -----------
+  if (!isAdmin && !isLead) {
+    return (
+      <div className="flex-1 overflow-y-auto p-6 space-y-6 bg-slate-950">
+        <div>
+          <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
+            <Users size={22} className="text-indigo-400" /> Team
+          </h2>
+          <p className="text-xs text-slate-400 mt-1">People in {activeTenant.name}.</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {tenantUsers.map(u => (
+            <div key={u.id} className="flex items-center gap-3 p-3 rounded-xl bg-slate-900/70 border border-slate-800">
+              <img src={u.avatar} alt={u.name} className="w-9 h-9 rounded-lg object-cover" />
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-white truncate flex items-center gap-1.5">{u.name} <RoleBadge role={u.role} /></div>
+                <div className="text-[11px] text-slate-400 truncate">{[u.title, u.department].filter(Boolean).join(' • ')}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
-    addUser({
-      tenantId: activeTenant.id,
-      name,
-      email,
-      avatar: `https://images.unsplash.com/photo-${1500000000000 + (tenantUsers.length * 1000000)}?w=150&auto=format&fit=crop&q=80`,
-      role,
-      department,
-      title: title || `${role.toUpperCase()} in ${department}`,
-      hourlyCapacity: Number(hourlyCapacity),
-      phone,
-      status: 'active',
-    });
-
-    setIsAddingUser(false);
-    setName('');
-    setEmail('');
-    setTitle('');
-  };
-
-  const handleExecuteReassignment = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (fromUserId === toUserId) return;
-    reassignAllTasks(fromUserId, toUserId);
-    setIsReassigning(false);
-  };
-
-  const isManager = currentUser?.role === 'manager';
-
+  // ----- Admin / Team Lead -------------------------------------------------
   return (
     <div className="flex-1 overflow-y-auto p-6 space-y-8 bg-slate-950">
-      
-      {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-              <Users size={22} className="text-indigo-400" />
-              Team Roster & Workload Balancer
+              <Users size={22} className="text-indigo-400" /> {isAdmin ? 'Team & Access' : 'Team'}
             </h2>
             <span className="text-xs px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-300 border border-purple-500/30 font-mono">
-              Manager Controls
+              {roleLabel(currentUser?.role)} controls
             </span>
           </div>
           <p className="text-xs text-slate-400">
-            Manage team assignments, capacity distribution, and employee task workloads for {activeTenant.name}.
+            {isAdmin
+              ? 'Invite people, set their role, and choose which projects each person can see.'
+              : 'Create projects and choose who can see the projects you lead.'}
           </p>
         </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setIsReassigning(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors"
-          >
-            <ArrowRightLeft size={14} className="text-amber-400" />
-            <span>Rebalance Tasks</span>
+        <div className="flex items-center gap-2 flex-wrap">
+          {isAdmin && (
+            <button onClick={() => setPanel('reassign')} className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-700">
+              <ArrowRightLeft size={14} className="text-amber-400" /> Reassign tasks
+            </button>
+          )}
+          <button onClick={() => setPanel('project')} className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-700">
+            <FolderPlus size={14} className="text-cyan-400" /> New project
           </button>
-
-          <button
-            onClick={() => setIsAddingUser(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 shadow-md transition-colors"
-          >
-            <UserPlus size={14} />
-            <span>Add Team Member</span>
-          </button>
+          {isAdmin && (
+            <button onClick={() => setPanel('invite')} className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 shadow-md">
+              <UserPlus size={14} /> Invite person
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Reassign Tasks Modal */}
-      {isReassigning && (
-        <div className="p-4 rounded-2xl bg-slate-900 border border-slate-700 space-y-4 max-w-lg animate-in fade-in">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <ArrowRightLeft size={16} className="text-amber-400" />
-              Reassign Tasks Bulk Balancer
-            </h3>
-            <button onClick={() => setIsReassigning(false)} className="text-xs text-slate-400 hover:text-white">
-              Cancel
-            </button>
+      {panel === 'invite' && isAdmin && (
+        <form onSubmit={handleInvite} className="p-5 rounded-2xl bg-slate-900 border border-slate-700 space-y-3 max-w-xl">
+          <h3 className="text-sm font-bold text-white flex items-center gap-2"><Mail size={16} className="text-indigo-400" /> Invite someone to {activeTenant.name}</h3>
+          <p className="text-[11px] text-slate-400">They get an email with a link to choose their password. They only see what their role allows.</p>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className="block text-xs text-slate-400 mb-1">Full name</label><input required value={name} onChange={e => setName(e.target.value)} className={field} /></div>
+            <div><label className="block text-xs text-slate-400 mb-1">Email</label><input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={`name@${activeTenant.domain}`} className={field} /></div>
           </div>
-          <p className="text-xs text-slate-400">
-            Transfer all active tickets from an overloaded or absent employee to another team member.
-          </p>
-
-          <form onSubmit={handleExecuteReassignment} className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Transfer From</label>
-                <select
-                  value={fromUserId}
-                  onChange={(e) => setFromUserId(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-                >
-                  {tenantUsers.map(u => (
-                    <option key={u.id} value={u.id}>{u.name} ({u.role})</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Transfer To</label>
-                <select
-                  value={toUserId}
-                  onChange={(e) => setToUserId(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-                >
-                  {tenantUsers.map(u => (
-                    <option key={u.id} value={u.id}>{u.name} ({u.role})</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="submit"
-                disabled={fromUserId === toUserId}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-amber-600 hover:bg-amber-500 disabled:opacity-50"
-              >
-                Execute Reassignment
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Add User Modal */}
-      {isAddingUser && (
-        <div className="p-5 rounded-2xl bg-slate-900 border border-slate-700 space-y-4 max-w-xl animate-in fade-in">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <UserPlus size={16} className="text-indigo-400" />
-              Onboard Team Member to {activeTenant.name}
-            </h3>
-            <button onClick={() => setIsAddingUser(false)} className="text-xs text-slate-400 hover:text-white">
-              Cancel
-            </button>
-          </div>
-
-          <form onSubmit={handleAddUser} className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Full Name</label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Alex Morgan"
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Work Email</label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder={`alex@${activeTenant.domain}`}
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Role</label>
-                <select
-                  value={role}
-                  onChange={(e: any) => setRole(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-                >
-                  <option value="manager">Manager / Admin</option>
-                  <option value="lead">Tech Lead / Dept Head</option>
-                  <option value="member">Team Member</option>
-                  <option value="viewer">Client / Viewer</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Department</label>
-                <input
-                  type="text"
-                  value={department}
-                  onChange={(e) => setDepartment(e.target.value)}
-                  placeholder="Engineering / STEM / Sales"
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Capacity (Hrs/Wk)</label>
-                <input
-                  type="number"
-                  value={hourlyCapacity}
-                  onChange={(e) => setHourlyCapacity(Number(e.target.value))}
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-                />
-              </div>
-            </div>
-
+          <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Title / Designation</label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Senior Software Engineer or Physics Lecturer"
-                className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
-              />
+              <label className="block text-xs text-slate-400 mb-1">Role</label>
+              <select value={role} onChange={e => setRole(e.target.value as UserRole)} className={field}>
+                <option value="user">User</option>
+                <option value="lead">Team Lead</option>
+                <option value="admin">Admin</option>
+              </select>
             </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsAddingUser(false)}
-                className="px-3 py-1.5 text-xs text-slate-400 hover:text-white"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500"
-              >
-                Add Member
-              </button>
-            </div>
-          </form>
-        </div>
+            <div><label className="block text-xs text-slate-400 mb-1">Department</label><input value={department} onChange={e => setDepartment(e.target.value)} placeholder="e.g. Science" className={field} /></div>
+            <div><label className="block text-xs text-slate-400 mb-1">Title</label><input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Teacher" className={field} /></div>
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" onClick={() => setPanel('none')} className="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
+            <button disabled={busy} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60">{busy ? 'Sending…' : 'Send invite'}</button>
+          </div>
+        </form>
       )}
 
-      {/* Workload Balancer Dashboard Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Total Staff & Assignees
-          </span>
-          <div className="text-2xl font-extrabold text-white font-mono">
-            {tenantUsers.length}
+      {panel === 'project' && (
+        <form onSubmit={handleCreateProject} className="p-5 rounded-2xl bg-slate-900 border border-slate-700 space-y-3 max-w-xl">
+          <h3 className="text-sm font-bold text-white flex items-center gap-2"><FolderPlus size={16} className="text-cyan-400" /> New project</h3>
+          <p className="text-[11px] text-slate-400">You'll be its lead. Then tick who can see it in the table below.</p>
+          <div><label className="block text-xs text-slate-400 mb-1">Name</label><input required value={projName} onChange={e => setProjName(e.target.value)} placeholder="e.g. Class 10 Science" className={field} /></div>
+          <div><label className="block text-xs text-slate-400 mb-1">Description</label><input value={projDesc} onChange={e => setProjDesc(e.target.value)} className={field} /></div>
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" onClick={() => setPanel('none')} className="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
+            <button disabled={busy} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-cyan-700 hover:bg-cyan-600 disabled:opacity-60">Create project</button>
           </div>
-          <span className="text-[10px] text-slate-500">
-            Active under {activeTenant.domain}
-          </span>
-        </div>
+        </form>
+      )}
 
-        <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Active Open Story Points
-          </span>
-          <div className="text-2xl font-extrabold text-indigo-400 font-mono">
-            {tenantTasks.filter(t => t.status !== 'done').reduce((s, t) => s + t.storyPoints, 0)} pts
+      {panel === 'reassign' && isAdmin && (
+        <form onSubmit={e => { e.preventDefault(); if (fromUserId && toUserId && fromUserId !== toUserId) { reassignAllTasks(fromUserId, toUserId); setPanel('none'); } }}
+          className="p-4 rounded-2xl bg-slate-900 border border-slate-700 space-y-3 max-w-lg">
+          <h3 className="text-sm font-bold text-white flex items-center gap-2"><ArrowRightLeft size={16} className="text-amber-400" /> Move all tasks from one person to another</h3>
+          <div className="grid grid-cols-2 gap-3">
+            <select value={fromUserId} onChange={e => setFromUserId(e.target.value)} className={field}>
+              <option value="">From…</option>
+              {tenantUsers.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </select>
+            <select value={toUserId} onChange={e => setToUserId(e.target.value)} className={field}>
+              <option value="">To…</option>
+              {tenantUsers.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </select>
           </div>
-          <span className="text-[10px] text-slate-500">
-            Across {tenantTasks.filter(t => t.status !== 'done').length} open tickets
-          </span>
-        </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setPanel('none')} className="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
+            <button disabled={!fromUserId || !toUserId || fromUserId === toUserId} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-amber-600 hover:bg-amber-500 disabled:opacity-50">Move tasks</button>
+          </div>
+        </form>
+      )}
 
-        <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Capacity Health
-          </span>
-          <div className="text-2xl font-extrabold text-emerald-400 flex items-center gap-2">
-            <CheckCircle size={22} />
-            <span>Optimal</span>
+      {/* Project access matrix */}
+      <div className="space-y-3">
+        <h3 className="text-sm font-bold text-white flex items-center gap-2"><ShieldCheck size={16} className="text-emerald-400" /> Who can see which project</h3>
+        {managedProjects.length === 0 ? (
+          <p className="text-xs text-slate-400">No projects yet. Click <b>New project</b> to create the first one.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-2xl border border-slate-800">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-900 text-slate-400">
+                <tr>
+                  <th className="text-left px-3 py-2 font-semibold">Person</th>
+                  {managedProjects.map(p => <th key={p.id} className="px-3 py-2 font-semibold text-center whitespace-nowrap">{p.name}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {tenantUsers.map(u => (
+                  <tr key={u.id} className="border-t border-slate-800">
+                    <td className="px-3 py-2 text-white whitespace-nowrap">{u.name} <RoleBadge role={u.role} /></td>
+                    {managedProjects.map(p => {
+                      const lead = p.leadId === u.id;
+                      return (
+                        <td key={p.id} className="px-3 py-2 text-center">
+                          {u.role === 'admin' ? (
+                            <span className="text-[10px] text-slate-500">sees all</span>
+                          ) : lead ? (
+                            <span className="text-[10px] text-blue-300">lead</span>
+                          ) : (
+                            <input type="checkbox" checked={isMember(p.id, u.id)} onChange={e => setProjectMember(p.id, u.id, e.target.checked)} className="accent-indigo-500 w-4 h-4" />
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          <span className="text-[10px] text-slate-500">
-            Workload balanced across lead & members
-          </span>
-        </div>
+        )}
       </div>
 
-      {/* Team Members Grid */}
-      <div className="space-y-4">
-        <h3 className="text-sm font-bold text-white flex items-center gap-2">
-          <Layers size={16} className="text-slate-400" />
-          <span>Staff Directory & Workload Loadout</span>
-        </h3>
-
+      {/* People & workload */}
+      <div className="space-y-3">
+        <h3 className="text-sm font-bold text-white flex items-center gap-2"><Clock size={16} className="text-slate-400" /> People & workload</h3>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {userWorkloadStats.map(({ user, taskCount, openPoints, capacityStatus }) => {
-            return (
-              <div
-                key={user.id}
-                className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 hover:border-slate-700 transition-all space-y-3"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={user.avatar}
-                      alt={user.name}
-                      className="w-11 h-11 rounded-xl object-cover border border-slate-700"
-                    />
-                    <div>
-                      <div className="text-sm font-bold text-white flex items-center gap-2">
-                        <span>{user.name}</span>
-                        {user.role === 'manager' && (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 font-mono">
-                            Manager
-                          </span>
-                        )}
-                        {user.role === 'lead' && (
-                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 font-mono">
-                            Lead
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-slate-400">
-                        {user.title} • {user.department}
-                      </div>
-                      <div className="text-[10px] font-mono text-slate-500 mt-0.5">
-                        {user.email}
-                      </div>
-                    </div>
+          {stats.map(({ user, count, points, load }) => (
+            <div key={user.id} className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <img src={user.avatar} alt={user.name} className="w-11 h-11 rounded-xl object-cover border border-slate-700" />
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-white flex items-center gap-2">{user.name} <RoleBadge role={user.role} /></div>
+                    <div className="text-xs text-slate-400 truncate">{[user.title, user.department].filter(Boolean).join(' • ')}</div>
+                    {user.email && <div className="text-[10px] font-mono text-slate-500 mt-0.5 truncate">{user.email}</div>}
                   </div>
-
-                  {/* Role Changer */}
-                  <select
-                    value={user.role}
-                    onChange={(e: any) => updateUserRole(user.id, e.target.value)}
-                    className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[10px] text-slate-300"
-                  >
-                    <option value="manager">Manager</option>
-                    <option value="lead">Lead</option>
-                    <option value="member">Member</option>
-                    <option value="viewer">Viewer</option>
-                  </select>
                 </div>
-
-                {/* Workload Progress Bar */}
-                <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-400 flex items-center gap-1.5 text-[11px]">
-                      <Clock size={12} />
-                      <span>{taskCount} assigned tasks ({openPoints} pts)</span>
-                    </span>
-
-                    <span className={`text-[10px] font-mono px-2 py-0.5 rounded ${
-                      capacityStatus === 'overloaded'
-                        ? 'bg-rose-500/20 text-rose-300'
-                        : capacityStatus === 'balanced'
-                        ? 'bg-emerald-500/20 text-emerald-300'
-                        : 'bg-blue-500/20 text-blue-300'
-                    }`}>
-                      {capacityStatus.toUpperCase()}
-                    </span>
-                  </div>
-
-                  <div className="w-full bg-slate-950 h-2 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all ${
-                        capacityStatus === 'overloaded'
-                          ? 'bg-rose-500'
-                          : capacityStatus === 'balanced'
-                          ? 'bg-emerald-400'
-                          : 'bg-indigo-500'
-                      }`}
-                      style={{ width: `${Math.min(100, (openPoints / 16) * 100)}%` }}
-                    />
-                  </div>
+                {isAdmin && user.id !== currentUser?.id && (
+                  <select value={user.role} onChange={e => updateUserRole(user.id, e.target.value as UserRole)} className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[10px] text-slate-300">
+                    <option value="user">User</option>
+                    <option value="lead">Team Lead</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                )}
+              </div>
+              <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] text-slate-400">
+                  <span>{count} open tasks ({points} pts)</span>
+                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded ${load === 'overloaded' ? 'bg-rose-500/20 text-rose-300' : load === 'balanced' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-blue-500/20 text-blue-300'}`}>
+                    {load.toUpperCase()}
+                  </span>
+                </div>
+                <div className="w-full bg-slate-950 h-2 rounded-full overflow-hidden">
+                  <div className={`h-full rounded-full ${load === 'overloaded' ? 'bg-rose-500' : load === 'balanced' ? 'bg-emerald-400' : 'bg-indigo-500'}`} style={{ width: `${Math.min(100, (points / 16) * 100)}%` }} />
                 </div>
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
       </div>
-
     </div>
   );
 };

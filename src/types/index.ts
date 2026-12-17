@@ -1,4 +1,4 @@
-export type UserRole = 'manager' | 'lead' | 'member' | 'viewer';
+export type UserRole = 'admin' | 'lead' | 'user';
 
 export type TaskStatus = 'backlog' | 'todo' | 'in_progress' | 'review' | 'done' | 'blocked';
 
@@ -18,7 +18,7 @@ export interface User {
   id: string;
   tenantId: string;
   name: string;
-  email: string;
+  email: string; // empty for non-admins viewing other people (names only)
   avatar: string;
   role: UserRole;
   department: string;
@@ -32,7 +32,7 @@ export interface User {
 export interface Tenant {
   id: string;
   name: string;
-  domain: string; // e.g. techcorp.io, stanford.edu, oakridge.edu
+  domain: string; // e.g. placibo.in
   slug: string;
   logoUrl?: string;
   logoPreset?: 'tech' | 'academic' | 'school' | 'logistics' | 'custom';
@@ -101,10 +101,14 @@ export interface MeetingNote {
   title: string;
   clientName: string;
   clientContact?: string;
-  date: string;
+  date: string; // local 'YYYY-MM-DDTHH:mm'
   durationMinutes: number;
   meetingType: MeetingType;
-  attendees: string[]; // names or emails
+  organizerId?: string;
+  attendeeIds: string[]; // team members invited (they can see this meeting)
+  guests: string[]; // outside people (names/emails), for the record only
+  attendees: string[]; // display names (team members + guests)
+  location?: string;
   agenda: string;
   discussion: string;
   decisions: string[];
@@ -143,7 +147,6 @@ export type ActiveView =
   | 'notes' 
   | 'team' 
   | 'brand' 
-  | 'deployment'
   | 'settings';
 
 export interface FilterState {

@@ -1,0 +1,57 @@
+// Supabase Edge Function: invite-user
+// Called by an Admin from the Team page. Checks the caller is an Admin,
+// records the invitation (role + organization), then emails the invite link.
+// The secret key stays on Supabase's servers; it is never sent to the browser.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method !== 'POST') return json({ error: 'Use POST' }, 405);
+
+  const url = Deno.env.get('SUPABASE_URL')!;
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
+
+  // Who is calling?
+  const token = (req.headers.get('Authorization') || '').replace('Bearer ', '');
+  const { data: caller, error: callerErr } = await admin.auth.getUser(token);
+  if (callerErr || !caller?.user) return json({ error: 'Please sign in again' }, 401);
+
+  const { data: me } = await admin.from('profiles').select('tenant_id, role').eq('id', caller.user.id).maybeSingle();
+  if (!me || me.role !== 'admin') return json({ error: 'Only an admin can invite people' }, 403);
+
+  let body: any;
+  try { body = await req.json(); } catch { return json({ error: 'Invalid request' }, 400); }
+  const email = String(body.email || '').trim().toLowerCase();
+  const name = String(body.name || '').trim();
+  const role = ['admin', 'lead', 'user'].includes(body.role) ? body.role : 'user';
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: 'Enter a valid email' }, 400);
+  if (!name) return json({ error: 'Enter a name' }, 400);
+
+  const { data: existing } = await admin.from('profiles').select('id').ilike('email', email).maybeSingle();
+  if (existing) return json({ error: 'This person already has an account' }, 409);
+
+  const { error: invErr } = await admin.from('invitations').upsert({
+    email, name, role, tenant_id: me.tenant_id,
+    department: String(body.department || ''), title: String(body.title || ''),
+    invited_by: caller.user.id,
+  });
+  if (invErr) return json({ error: invErr.message }, 400);
+
+  const { error: mailErr } = await admin.auth.admin.inviteUserByEmail(email, {
+    redirectTo: typeof body.redirectTo === 'string' ? body.redirectTo : undefined,
+  });
+  if (mailErr) {
+    await admin.from('invitations').delete().eq('email', email);
+    return json({ error: mailErr.message }, 400);
+  }
+  return json({ ok: true });
+});

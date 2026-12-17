@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { formatMeetingDate, isoToLocalInput } from '../../lib/mappers';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { MeetingNote, MeetingType, ActionItem } from '../../types';
 import { 
@@ -34,6 +35,7 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ initialOpe
     deleteMeetingNote,
     convertActionItemToTask,
     currentUser,
+    isAdmin,
     activeSprint,
     showToast
   } = useWorkspace();
@@ -49,20 +51,22 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ initialOpe
   const [title, setTitle] = useState('');
   const [clientName, setClientName] = useState(activeProject?.clientName || '');
   const [clientContact, setClientContact] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => {
+    const d = new Date(Date.now() + 60 * 60 * 1000);
+    d.setMinutes(0, 0, 0);
+    return isoToLocalInput(d.toISOString());
+  });
   const [durationMinutes, setDurationMinutes] = useState(45);
   const [meetingType, setMeetingType] = useState<MeetingType>('client_discovery');
-  const [attendeesStr, setAttendeesStr] = useState(
-    `${currentUser?.name || 'Manager'}, ${tenantUsers[1]?.name || 'Tech Lead'}, Client Stakeholder`
-  );
-  const [agenda, setAgenda] = useState('1. Project timeline & key deliverables\n2. Technical scope & compliance requirements\n3. Client sign-off criteria');
+  const [attendeeIds, setAttendeeIds] = useState<string[]>(currentUser ? [currentUser.id] : []);
+  const [guestsStr, setGuestsStr] = useState('');
+  const [agenda, setAgenda] = useState('');
   const [discussion, setDiscussion] = useState('');
-  const [decisionsStr, setDecisionsStr] = useState('Approved initial specifications and agreed on sprint review timeline.');
-  const [actionItemInputs, setActionItemInputs] = useState<string[]>([
-    'Package deployment instructions for local offline server',
-    'Verify client branding color codes and logo assets'
-  ]);
-  const [tagsStr, setTagsStr] = useState('Client, Review, Sprint');
+  const [decisionsStr, setDecisionsStr] = useState('');
+  const [actionItemInputs, setActionItemInputs] = useState<string[]>(['']);
+  const [tagsStr, setTagsStr] = useState('');
+  const toggleAttendee = (id: string) =>
+    setAttendeeIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
 
   const filteredNotes = tenantMeetingNotes.filter(n => {
     if (filterType !== 'all' && n.meetingType !== filterType) return false;
@@ -80,7 +84,7 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ initialOpe
     e.preventDefault();
     if (!title.trim()) return;
 
-    const attendees = attendeesStr.split(',').map(s => s.trim()).filter(Boolean);
+    const guests = guestsStr.split(',').map(s => s.trim()).filter(Boolean);
     const decisions = decisionsStr.split('\n').map(s => s.trim()).filter(Boolean);
     const tags = tagsStr.split(',').map(s => s.trim()).filter(Boolean);
 
@@ -89,20 +93,21 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ initialOpe
       .map((text, idx) => ({
         id: `ai-${Date.now()}-${idx}`,
         text: text.trim(),
-        assigneeId: tenantUsers[idx % tenantUsers.length]?.id,
-        assigneeName: tenantUsers[idx % tenantUsers.length]?.name,
+        assigneeId: undefined,
+        assigneeName: undefined,
         dueDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
         status: 'pending',
       }));
 
     const newNote = createMeetingNote({
       title,
-      clientName: clientName || 'Internal Client',
+      clientName: clientName.trim(),
       clientContact,
       date,
       durationMinutes: Number(durationMinutes),
       meetingType,
-      attendees,
+      attendeeIds,
+      guests,
       agenda,
       discussion,
       decisions,
@@ -115,6 +120,11 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ initialOpe
     // Reset form
     setTitle('');
     setDiscussion('');
+    setAgenda('');
+    setDecisionsStr('');
+    setActionItemInputs(['']);
+    setGuestsStr('');
+    setAttendeeIds(currentUser ? [currentUser.id] : []);
   };
 
   const handleConvertActionItem = (actionItem: ActionItem) => {
@@ -143,7 +153,7 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ initialOpe
   const copyMarkdownRecap = () => {
     if (!selectedNote) return;
     const md = `# Meeting Minutes: ${selectedNote.title}
-**Date:** ${selectedNote.date} | **Duration:** ${selectedNote.durationMinutes} min
+**Date:** ${formatMeetingDate(selectedNote.date)} | **Duration:** ${selectedNote.durationMinutes} min
 **Client / Stakeholder:** ${selectedNote.clientName} ${selectedNote.clientContact ? `(${selectedNote.clientContact})` : ''}
 **Attendees:** ${selectedNote.attendees.join(', ')}
 
@@ -248,7 +258,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                   <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1.5">
                     <span className="font-mono flex items-center gap-1">
                       <Calendar size={11} />
-                      {note.date}
+                      {formatMeetingDate(note.date)}
                     </span>
                     <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 capitalize text-[9px] font-mono">
                       {note.meetingType.replace('_', ' ')}
@@ -295,7 +305,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                   Log Meeting Minutes & Client Interaction
                 </h2>
                 <p className="text-xs text-slate-400 mt-1">
-                  Document conversation, key decisions, and action items that turn into Jira tickets.
+                  Document conversation, key decisions, and action items that can become tasks.
                 </p>
               </div>
 
@@ -317,7 +327,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Q4 SLA Review & Air-Gapped Deployment Sign-off"
+                  placeholder="e.g. Weekly staff meeting"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-semibold text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
                   required
                 />
@@ -332,18 +342,17 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                     type="text"
                     value={clientName}
                     onChange={(e) => setClientName(e.target.value)}
-                    placeholder="e.g. Vanguard Logistics"
+                    placeholder="Optional, e.g. a client, class or department"
                     className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
-                    required
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 mb-1">
-                    Meeting Date
+                    Date & time
                   </label>
                   <input
-                    type="date"
+                    type="datetime-local"
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
@@ -370,12 +379,29 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
 
               <div>
                 <label className="block text-xs font-semibold text-slate-400 mb-1">
-                  Attendees (comma separated)
+                  Who should attend? (only they, the organizer and admins can see this meeting)
                 </label>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {tenantUsers.map(u => (
+                    <button
+                      type="button"
+                      key={u.id}
+                      onClick={() => toggleAttendee(u.id)}
+                      className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
+                        attendeeIds.includes(u.id)
+                          ? 'bg-indigo-600/30 border-indigo-500 text-white'
+                          : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {attendeeIds.includes(u.id) ? '✓ ' : ''}{u.name}
+                    </button>
+                  ))}
+                </div>
                 <input
                   type="text"
-                  value={attendeesStr}
-                  onChange={(e) => setAttendeesStr(e.target.value)}
+                  value={guestsStr}
+                  onChange={(e) => setGuestsStr(e.target.value)}
+                  placeholder="Outside guests (optional, comma separated), e.g. Parent - Mrs. Rao"
                   className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
                 />
               </div>
@@ -420,7 +446,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
               {/* Action items */}
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-slate-400">
-                  Action Items (Turn these into Jira tasks later)
+                  Action items (turn these into tasks later)
                 </label>
                 {actionItemInputs.map((item, idx) => (
                   <div key={idx} className="flex gap-2">
@@ -482,7 +508,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                     {selectedNote.meetingType.replace('_', ' ')}
                   </span>
                   <span className="text-xs text-slate-400 font-mono">
-                    {selectedNote.date} • {selectedNote.durationMinutes} min
+                    {formatMeetingDate(selectedNote.date)} • {selectedNote.durationMinutes} min
                   </span>
                 </div>
                 <h1 className="text-2xl font-extrabold text-white tracking-tight">
@@ -513,6 +539,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                 >
                   <Printer size={14} />
                 </button>
+                {(isAdmin || selectedNote.organizerId === currentUser?.id) && (
                 <button
                   onClick={() => {
                     if (confirm('Delete this meeting note?')) {
@@ -524,6 +551,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                 >
                   <Trash2 size={14} />
                 </button>
+                )}
               </div>
             </div>
 
@@ -577,7 +605,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
               </div>
             </div>
 
-            {/* Action Items with 1-Click "Convert to Jira Task" */}
+            {/* Action Items with 1-Click "Convert to Task" */}
             <div className="space-y-3 pt-2 border-t border-slate-800">
               <div className="flex items-center justify-between">
                 <div>
@@ -586,7 +614,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                     Action Items & Deliverables
                   </h3>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Click <strong>Convert to Task</strong> to dispatch any action item directly into your Jira Kanban board!
+                    Click <strong>Convert to Task</strong> to dispatch any action item directly into the Kanban board!
                   </p>
                 </div>
               </div>
@@ -619,7 +647,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                       <div className="shrink-0 flex items-center gap-2 self-end sm:self-center">
                         {isConverted ? (
                           <span className="flex items-center gap-1.5 text-[11px] font-mono font-semibold px-2.5 py-1 rounded-lg bg-cyan-950/40 text-cyan-400 border border-cyan-800/40">
-                            <span>{item.taskKeyRef || 'JIRA-LINKED'}</span>
+                            <span>{item.taskKeyRef || 'LINKED'}</span>
                             <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
                           </span>
                         ) : (
@@ -628,7 +656,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                             onClick={() => handleConvertActionItem(item)}
                             className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white shadow-md transition-all cursor-pointer"
                           >
-                            <span>Convert to Jira Task</span>
+                            <span>Convert to Task</span>
                             <ArrowRight size={13} />
                           </button>
                         )}

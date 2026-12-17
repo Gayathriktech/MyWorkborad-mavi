@@ -292,7 +292,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
                 type="text"
                 value={clientRef}
                 onChange={(e) => setClientRef(e.target.value)}
-                placeholder="e.g. Vanguard Logistics or Room 302"
+                placeholder="e.g. a client, class or Room 302"
                 className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
               />
             </div>

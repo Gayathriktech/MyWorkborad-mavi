@@ -32,9 +32,9 @@ export const BrandCustomizer: React.FC = () => {
   // Pre-configured brand palettes for easy 1-click styling
   const palettePresets = [
     { name: 'Tech Indigo & Cyan', primary: '#4f46e5', accent: '#06b6d4', industry: 'software', preset: 'tech' },
-    { name: 'Stanford Cardinal & Gold', primary: '#b91c1c', accent: '#f59e0b', industry: 'college', preset: 'academic' },
-    { name: 'Oakridge Emerald & Amber', primary: '#059669', accent: '#d97706', industry: 'school', preset: 'school' },
-    { name: 'Apex Logistics Slate & Orange', primary: '#ea580c', accent: '#3b82f6', industry: 'enterprise', preset: 'logistics' },
+    { name: 'Cardinal & Gold', primary: '#b91c1c', accent: '#f59e0b', industry: 'college', preset: 'academic' },
+    { name: 'Emerald & Amber', primary: '#059669', accent: '#d97706', industry: 'school', preset: 'school' },
+    { name: 'Orange & Cobalt', primary: '#ea580c', accent: '#3b82f6', industry: 'enterprise', preset: 'logistics' },
     { name: 'Deep Cyber Violet', primary: '#7c3aed', accent: '#ec4899', industry: 'software', preset: 'tech' },
     { name: 'Executive Navy & Sky', primary: '#1e40af', accent: '#38bdf8', industry: 'enterprise', preset: 'tech' },
   ];
@@ -103,7 +103,7 @@ export const BrandCustomizer: React.FC = () => {
           </span>
         </div>
         <p className="text-xs text-slate-400">
-          Apply your unique identity, logo, and color palette across all Jira cards, login portals, and meeting minutes.
+          Apply your unique identity, logo, and color palette across task cards and meeting notes.
         </p>
       </div>
 
@@ -177,7 +177,7 @@ export const BrandCustomizer: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Jira Ticket Prefix (e.g. TC, STAN)
+                    Task ID prefix (e.g. PT, SCH)
                   </label>
                   <input
                     type="text"
@@ -388,7 +388,7 @@ export const BrandCustomizer: React.FC = () => {
                 </button>
               </div>
 
-              {/* Mock Jira Ticket Card */}
+              {/* Sample task card */}
               <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span 
@@ -436,7 +436,7 @@ export const BrandCustomizer: React.FC = () => {
                     background: `linear-gradient(135deg, ${primaryColor}, ${accentColor})`,
                   }}
                 >
-                  Convert to Jira Task
+                  Convert to Task
                 </button>
               </div>
             </div>
