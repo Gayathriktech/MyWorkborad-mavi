@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { supabase, isSupabaseConfigured, linkError } from '../../lib/supabase';
 import { Lock, Mail, ArrowRight, KeyRound, CheckCircle2, AlertCircle } from 'lucide-react';
 
 const Shell: React.FC<{ title: string; subtitle: string; children: React.ReactNode }> = ({ title, subtitle, children }) => (
@@ -42,7 +42,7 @@ export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(linkError);
   const [info, setInfo] = useState<string | null>(null);
 
   if (!isSupabaseConfigured) {
