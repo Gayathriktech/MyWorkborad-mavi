@@ -25,6 +25,7 @@ interface WorkspaceContextType {
   session: Session | null;
   loading: boolean;
   noAccess: boolean; // signed in, but no profile (not invited)
+  accessError: string | null; // technical reason, if loading the profile failed
   signOut: () => Promise<void>;
   reload: () => Promise<void>;
 
@@ -109,6 +110,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [noAccess, setNoAccess] = useState(false);
+  const [accessError, setAccessError] = useState<string | null>(null);
 
   const [tenant, setTenant] = useState<Tenant>(EMPTY_TENANT);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -135,11 +137,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const loadAll = useCallback(async (userId: string) => {
     const { data: me, error: meErr } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
     if (meErr || !me) {
+      setAccessError(meErr ? meErr.message : null);
       setNoAccess(true);
       setCurrentUser(null);
       return;
     }
     setNoAccess(false);
+    setAccessError(null);
     const meUser = toUser(me);
     setCurrentUser(meUser);
     const admin = meUser.role === 'admin';
@@ -519,7 +523,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   return (
     <WorkspaceContext.Provider
       value={{
-        session, loading, noAccess, signOut, reload,
+        session, loading, noAccess, accessError, signOut, reload,
         activeTenant: tenant, updateTenantBrand,
         currentUser, isAdmin, isLead, tenantUsers: users, inviteUser, updateUserRole, reassignAllTasks,
         logout: () => { signOut(); },

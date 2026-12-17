@@ -14,7 +14,7 @@ import { TaskModal } from './components/board/TaskModal';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 
 const MainWorkspaceContent: React.FC = () => {
-  const { session, loading, noAccess, currentUser, activeView, toastMessage, signOut, isAdmin } = useWorkspace();
+  const { session, loading, noAccess, accessError, currentUser, activeView, toastMessage, signOut, isAdmin } = useWorkspace();
   const [isCreatingTaskFromHeader, setIsCreatingTaskFromHeader] = useState(false);
   const [isCreatingMeetingFromHeader, setIsCreatingMeetingFromHeader] = useState(false);
   const [needsPassword, setNeedsPassword] = useState(arrivedToSetPassword);
@@ -39,7 +39,9 @@ const MainWorkspaceContent: React.FC = () => {
     return (
       <StatusScreen
         title="No access yet"
-        text="This email isn't part of any organization on My Workboard. Ask your admin to invite you."
+        text={accessError
+          ? `Could not load your account: ${accessError}`
+          : "This email isn't part of any organization on My Workboard. Ask your admin to invite you."}
         onSignOut={signOut}
       />
     );
