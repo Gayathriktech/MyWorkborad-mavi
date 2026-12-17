@@ -8,3 +8,9 @@ grant select, insert, update, delete on all tables in schema public to authentic
 grant execute on all functions in schema public to authenticated;
 grant select on public.team_directory to authenticated;
 alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
+
+-- The invite function runs on Supabase's servers with the service role; it needs the tables too.
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all functions in schema public to service_role;
+alter default privileges in schema public grant all on tables to service_role;

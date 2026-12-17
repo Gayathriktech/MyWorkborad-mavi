@@ -25,7 +25,8 @@ Deno.serve(async (req) => {
   const { data: caller, error: callerErr } = await admin.auth.getUser(token);
   if (callerErr || !caller?.user) return json({ error: 'Please sign in again' }, 401);
 
-  const { data: me } = await admin.from('profiles').select('tenant_id, role').eq('id', caller.user.id).maybeSingle();
+  const { data: me, error: meErr } = await admin.from('profiles').select('tenant_id, role').eq('id', caller.user.id).maybeSingle();
+  if (meErr) return json({ error: `Could not check your role: ${meErr.message}` }, 500);
   if (!me || me.role !== 'admin') return json({ error: 'Only an admin can invite people' }, 403);
 
   let body: any;
