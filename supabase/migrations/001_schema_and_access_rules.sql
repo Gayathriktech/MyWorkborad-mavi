@@ -329,3 +329,8 @@ begin
 end $$;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant execute on all functions in schema public to authenticated;
+grant select on public.team_directory to authenticated;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;

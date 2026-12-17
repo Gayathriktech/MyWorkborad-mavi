@@ -1,0 +1,10 @@
+-- =====================================================================
+-- Let signed-in people use the tables through the app.
+-- Newer Supabase projects don't always grant this automatically.
+-- Row Level Security (from 001) still decides which ROWS each person sees.
+-- =====================================================================
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant execute on all functions in schema public to authenticated;
+grant select on public.team_directory to authenticated;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated;
