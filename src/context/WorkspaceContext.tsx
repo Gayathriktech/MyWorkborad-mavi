@@ -135,7 +135,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // ---------- Loading ----------------------------------------------------
   const loadAll = useCallback(async (userId: string) => {
-    const { data: me, error: meErr } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
+    let { data: me, error: meErr } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
+    if (!meErr && !me) {
+      // Invited after they already had a login? Create the profile from the invitation.
+      const { data: claimed } = await supabase.rpc('claim_invitation');
+      if (claimed) {
+        ({ data: me, error: meErr } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle());
+      }
+    }
     if (meErr || !me) {
       setAccessError(meErr ? meErr.message : null);
       setNoAccess(true);
@@ -292,7 +299,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       showToast(`Invite failed: ${msg}`);
       return false;
     }
-    showToast(`Invitation email sent to ${data.email}`);
+    showToast(res?.linkedExisting ? `${data.name} already had a login and is now added` : `Invitation email sent to ${data.email}`);
+    if (session?.user) loadAll(session.user.id);
     return true;
   };
 
