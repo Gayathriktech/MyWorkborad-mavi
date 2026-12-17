@@ -50,6 +50,25 @@ Deno.serve(async (req) => {
     redirectTo: typeof body.redirectTo === 'string' ? body.redirectTo : undefined,
   });
   if (mailErr) {
+    // The person may already have a login (e.g. created in the Supabase dashboard)
+    // but no profile yet. In that case, link them to this organization directly.
+    if (/already (been )?registered|already exists/i.test(mailErr.message)) {
+      let found: { id: string } | undefined;
+      for (let page = 1; page <= 20 && !found; page++) {
+        const { data } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+        found = data?.users.find(u => (u.email || '').toLowerCase() === email);
+        if (!data || data.users.length < 1000) break;
+      }
+      if (found) {
+        const { error: pErr } = await admin.from('profiles').insert({
+          id: found.id, tenant_id: me.tenant_id, name, email, role,
+          department: String(body.department || ''), title: String(body.title || ''),
+        });
+        await admin.from('invitations').delete().eq('email', email);
+        if (pErr) return json({ error: pErr.message }, 400);
+        return json({ ok: true, linkedExisting: true });
+      }
+    }
     await admin.from('invitations').delete().eq('email', email);
     return json({ error: mailErr.message }, 400);
   }
