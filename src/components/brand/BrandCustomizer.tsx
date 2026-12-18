@@ -96,11 +96,8 @@ export const BrandCustomizer: React.FC = () => {
         <div className="flex items-center gap-2 mb-1">
           <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
             <Palette size={22} className="text-cyan-400" />
-            White-Label Brand & Theme Studio
+            Brand & Logo
           </h2>
-          <span className="text-xs px-2 py-0.5 rounded-md bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 font-mono">
-            Real-time CSS Engine
-          </span>
         </div>
         <p className="text-xs text-slate-400">
           Apply your unique identity, logo, and color palette across task cards and meeting notes.
@@ -368,24 +365,21 @@ export const BrandCustomizer: React.FC = () => {
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-white flex items-center gap-1.5">
                 <Eye size={14} className="text-cyan-400" />
-                Live Brand Rendering Preview
+                Preview
               </span>
-              <span className="text-[10px] text-slate-400 font-mono">Real-time</span>
+              <span className="text-[10px] text-slate-400">Shows how your colours and name will look. Not clickable.</span>
             </div>
 
             {/* Mock Header Preview */}
-            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl space-y-4">
+            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl space-y-4 pointer-events-none select-none" aria-hidden="true">
               <div className="pb-3 border-b border-slate-800 flex items-center justify-between">
                 <BrandLogo tenant={previewTenant} size="sm" />
-                <button
-                  type="button"
+                <span
                   className="px-3 py-1 rounded-lg text-xs font-semibold text-white shadow-sm"
-                  style={{
-                    backgroundColor: primaryColor,
-                  }}
+                  style={{ backgroundColor: primaryColor }}
                 >
                   + New Task
-                </button>
+                </span>
               </div>
 
               {/* Sample task card */}
@@ -429,25 +423,15 @@ export const BrandCustomizer: React.FC = () => {
                 <div className="text-xs font-semibold text-white">
                   Executive Steering Committee
                 </div>
-                <button
-                  type="button"
-                  className="w-full py-1.5 rounded-lg text-xs font-semibold text-white"
-                  style={{
-                    background: `linear-gradient(135deg, ${primaryColor}, ${accentColor})`,
-                  }}
+                <div
+                  className="w-full py-1.5 rounded-lg text-xs font-semibold text-white text-center"
+                  style={{ background: `linear-gradient(135deg, ${primaryColor}, ${accentColor})` }}
                 >
                   Convert to Task
-                </button>
+                </div>
               </div>
             </div>
 
-            {/* Notice for Sales */}
-            <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-xs text-slate-400 space-y-1">
-              <span className="text-white font-semibold">White-Label Sales Benefit</span>
-              <p className="leading-relaxed">
-                When selling to schools, colleges, or IT/Non-IT companies, each customer gets their custom corporate logo, subdomain, and signature colors automatically injected on login.
-              </p>
-            </div>
           </div>
         </div>
 
