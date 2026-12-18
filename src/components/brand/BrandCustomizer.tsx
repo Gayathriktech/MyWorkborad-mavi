@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { BrandLogo } from '../common/BrandLogo';
+import { TaskModal } from '../board/TaskModal';
 import { 
   Palette, 
   Upload, 
@@ -17,7 +18,8 @@ import {
 } from 'lucide-react';
 
 export const BrandCustomizer: React.FC = () => {
-  const { activeTenant, updateTenantBrand, showToast } = useWorkspace();
+  const { activeTenant, updateTenantBrand, showToast, setActiveView } = useWorkspace();
+  const [creatingTask, setCreatingTask] = useState(false);
 
   const [name, setName] = useState(activeTenant.name);
   const [domain, setDomain] = useState(activeTenant.domain);
@@ -367,19 +369,22 @@ export const BrandCustomizer: React.FC = () => {
                 <Eye size={14} className="text-cyan-400" />
                 Preview
               </span>
-              <span className="text-[10px] text-slate-400">Shows how your colours and name will look. Not clickable.</span>
+              <span className="text-[10px] text-slate-400">How your name, logo and colours will look</span>
             </div>
 
             {/* Mock Header Preview */}
-            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl space-y-4 pointer-events-none select-none" aria-hidden="true">
+            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl space-y-4">
               <div className="pb-3 border-b border-slate-800 flex items-center justify-between">
                 <BrandLogo tenant={previewTenant} size="sm" />
-                <span
-                  className="px-3 py-1 rounded-lg text-xs font-semibold text-white shadow-sm"
+                <button
+                  type="button"
+                  onClick={() => setCreatingTask(true)}
+                  className="px-3 py-1 rounded-lg text-xs font-semibold text-white shadow-sm hover:opacity-90"
                   style={{ backgroundColor: primaryColor }}
+                  title="Create a new task"
                 >
                   + New Task
-                </span>
+                </button>
               </div>
 
               {/* Sample task card */}
@@ -423,12 +428,15 @@ export const BrandCustomizer: React.FC = () => {
                 <div className="text-xs font-semibold text-white">
                   Executive Steering Committee
                 </div>
-                <div
-                  className="w-full py-1.5 rounded-lg text-xs font-semibold text-white text-center"
+                <button
+                  type="button"
+                  onClick={() => { setActiveView('notes'); showToast('Open a meeting and use Convert to Task on one of its action items'); }}
+                  className="w-full py-1.5 rounded-lg text-xs font-semibold text-white text-center hover:opacity-90"
                   style={{ background: `linear-gradient(135deg, ${primaryColor}, ${accentColor})` }}
+                  title="Go to Meetings & Notes to turn action items into tasks"
                 >
                   Convert to Task
-                </div>
+                </button>
               </div>
             </div>
 
@@ -437,6 +445,7 @@ export const BrandCustomizer: React.FC = () => {
 
       </div>
 
+      {creatingTask && <TaskModal task={null} onClose={() => setCreatingTask(false)} />}
     </div>
   );
 };
