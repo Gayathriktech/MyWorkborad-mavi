@@ -14,9 +14,9 @@ import { TaskModal } from './components/board/TaskModal';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 
 const MainWorkspaceContent: React.FC = () => {
-  const { session, loading, noAccess, accessError, currentUser, activeView, toastMessage, signOut, isAdmin } = useWorkspace();
+  const { session, loading, noAccess, accessError, setActiveView, currentUser, activeView, toastMessage, signOut, isAdmin } = useWorkspace();
   const [isCreatingTaskFromHeader, setIsCreatingTaskFromHeader] = useState(false);
-  const [isCreatingMeetingFromHeader, setIsCreatingMeetingFromHeader] = useState(false);
+  const [meetingRequest, setMeetingRequest] = useState(0); // bumps each time the header's Meeting button is clicked
   const [needsPassword, setNeedsPassword] = useState(arrivedToSetPassword);
 
   useEffect(() => {
@@ -52,7 +52,7 @@ const MainWorkspaceContent: React.FC = () => {
       {/* Top Header */}
       <Header
         onOpenCreateTask={() => setIsCreatingTaskFromHeader(true)}
-        onOpenCreateMeeting={() => setIsCreatingMeetingFromHeader(true)}
+        onOpenCreateMeeting={() => { setActiveView('notes'); setMeetingRequest(n => n + 1); }}
       />
 
       {/* Main Container */}
@@ -66,7 +66,7 @@ const MainWorkspaceContent: React.FC = () => {
           {activeView === 'backlog' && <BacklogView />}
           {activeView === 'table' && <TableView />}
           {activeView === 'notes' && (
-            <MeetingMinutesHub initialOpenCreate={isCreatingMeetingFromHeader} />
+            <MeetingMinutesHub openCreateRequest={meetingRequest} />
           )}
           {activeView === 'team' && <TeamManagement />}
           {activeView === 'brand' && isAdmin && <BrandCustomizer />}

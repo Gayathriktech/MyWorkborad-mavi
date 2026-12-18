@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { formatMeetingDate, isoToLocalInput } from '../../lib/mappers';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { MeetingNote, MeetingType, ActionItem } from '../../types';
@@ -21,10 +21,10 @@ import {
 } from 'lucide-react';
 
 interface MeetingMinutesHubProps {
-  initialOpenCreate?: boolean;
+  openCreateRequest?: number;
 }
 
-export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ initialOpenCreate = false }) => {
+export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ openCreateRequest = 0 }) => {
   const { 
     tenantMeetingNotes, 
     activeProject, 
@@ -43,7 +43,10 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ initialOpe
   const [selectedNote, setSelectedNote] = useState<MeetingNote | null>(
     tenantMeetingNotes[0] || null
   );
-  const [isCreating, setIsCreating] = useState(initialOpenCreate);
+  const [isCreating, setIsCreating] = useState(openCreateRequest > 0);
+  useEffect(() => {
+    if (openCreateRequest > 0) setIsCreating(true);
+  }, [openCreateRequest]);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState<string>('all');
 
