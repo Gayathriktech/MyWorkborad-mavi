@@ -19,6 +19,7 @@ import {
   Tag, 
   Trash2,
   Pencil,
+  Video,
   ExternalLink,
   Search
 } from 'lucide-react';
@@ -74,6 +75,7 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ openCreate
   const [meetingType, setMeetingType] = useState<MeetingType>('client_discovery');
   const [attendeeIds, setAttendeeIds] = useState<string[]>(currentUser ? [currentUser.id] : []);
   const [guestsStr, setGuestsStr] = useState('');
+  const [meetingLink, setMeetingLink] = useState('');
   const [agenda, setAgenda] = useState('');
   const [discussion, setDiscussion] = useState('');
   const [decisionsStr, setDecisionsStr] = useState('');
@@ -89,7 +91,7 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ openCreate
     d.setMinutes(0, 0, 0);
     setTitle(''); setClientName(activeProject?.clientName || ''); setClientContact('');
     setDate(isoToLocalInput(d.toISOString())); setDurationMinutes(45); setMeetingType('client_discovery');
-    setAttendeeIds(currentUser ? [currentUser.id] : []); setGuestsStr('');
+    setAttendeeIds(currentUser ? [currentUser.id] : []); setGuestsStr(''); setMeetingLink('');
     setAgenda(''); setDiscussion(''); setDecisionsStr(''); setActionItemInputs(['']); setTagsStr('');
   }
 
@@ -103,7 +105,7 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ openCreate
     setEditingId(n.id);
     setTitle(n.title); setClientName(n.clientName); setClientContact(n.clientContact || '');
     setDate(n.date); setDurationMinutes(n.durationMinutes); setMeetingType(n.meetingType);
-    setAttendeeIds(n.attendeeIds); setGuestsStr(n.guests.join(', '));
+    setAttendeeIds(n.attendeeIds); setGuestsStr(n.guests.join(', ')); setMeetingLink(n.location || '');
     setAgenda(n.agenda); setDiscussion(n.discussion); setDecisionsStr(n.decisions.join('\n'));
     setActionItemInputs(n.actionItems.length ? n.actionItems.map(a => a.text) : ['']);
     setTagsStr(n.tags.join(', '));
@@ -150,6 +152,7 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ openCreate
       updateMeetingNote(editingId, {
         title, clientName: clientName.trim(), clientContact, date,
         durationMinutes: Number(durationMinutes), meetingType, attendeeIds, guests,
+        location: meetingLink.trim(),
         agenda, discussion, decisions, actionItems: keptItems, tags,
       });
       setEditingId(null);
@@ -166,6 +169,7 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ openCreate
       meetingType,
       attendeeIds,
       guests,
+      location: meetingLink.trim(),
       agenda,
       discussion,
       decisions,
@@ -213,7 +217,7 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ openCreate
     const md = `# Meeting Minutes: ${selectedNote.title}
 **Date:** ${formatMeetingDate(selectedNote.date)} | **Duration:** ${selectedNote.durationMinutes} min
 **Client / Stakeholder:** ${selectedNote.clientName} ${selectedNote.clientContact ? `(${selectedNote.clientContact})` : ''}
-**Attendees:** ${selectedNote.attendees.join(', ')}
+**Attendees:** ${selectedNote.attendees.join(', ')}${selectedNote.location ? `\n**Link / place:** ${selectedNote.location}` : ''}
 
 ## Agenda
 ${selectedNote.agenda}
@@ -349,6 +353,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                     <span className="text-slate-500 flex items-center gap-1">
                       <Clock size={10} />
                       {note.durationMinutes}m
+                      {note.location && <Video size={10} className="ml-1.5 text-cyan-400" />}
                     </span>
 
                     {pendingActions > 0 && (
@@ -444,6 +449,22 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                     <option value="contract_negotiation">Contract & Terms</option>
                     <option value="general">General Team Sync</option>
                   </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1">
+                  Meeting link or place (optional)
+                </label>
+                <div className="relative">
+                  <Video size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                  <input
+                    type="text"
+                    value={meetingLink}
+                    onChange={(e) => setMeetingLink(e.target.value)}
+                    placeholder="Paste a Google Meet, Zoom or Teams link, or a room name"
+                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
+                  />
                 </div>
               </div>
 
@@ -634,6 +655,31 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                 )}
               </div>
             </div>
+
+            {/* Meeting link / place */}
+            {selectedNote.location && (() => {
+              const raw = selectedNote.location.trim();
+              const url = /^https?:\/\//i.test(raw) ? raw : /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(raw) ? `https://${raw}` : null;
+              return (
+                <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80 flex items-center justify-between gap-3">
+                  <span className="text-xs text-slate-300 flex items-center gap-2 min-w-0">
+                    <Video size={14} className="text-cyan-400 shrink-0" />
+                    <span className="truncate">{raw}</span>
+                  </span>
+                  {url && (
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold"
+                    >
+                      <ExternalLink size={13} />
+                      <span>Join meeting</span>
+                    </a>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Attendees */}
             <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80 space-y-1.5">
