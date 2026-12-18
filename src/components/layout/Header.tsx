@@ -36,18 +36,68 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
     filters,
     setFilters,
     logout,
+    isAdmin,
+    setActiveView,
+    tenantUsers,
   } = useWorkspace();
 
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showProjectMenu, setShowProjectMenu] = useState(false);
+  const [showOrgMenu, setShowOrgMenu] = useState(false);
 
   return (
     <header className="h-16 border-b border-slate-800 bg-slate-900/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
       
       {/* Left: Brand & Workspace Switcher */}
       <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2 p-1.5 -ml-1.5">
-          <BrandLogo tenant={activeTenant} size="sm" showText={true} />
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setShowOrgMenu(v => !v)}
+            className="flex items-center gap-2 p-1.5 -ml-1.5 rounded-xl hover:bg-slate-800/60 transition-colors"
+            title="Organization profile"
+          >
+            <BrandLogo tenant={activeTenant} size="sm" showText={true} />
+          </button>
+          {showOrgMenu && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setShowOrgMenu(false)} />
+              <div className="absolute left-0 mt-2 w-72 rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl p-4 z-50 space-y-3">
+                <BrandLogo tenant={activeTenant} size="md" showText={true} />
+                {activeTenant.tagline && <p className="text-xs text-slate-400">{activeTenant.tagline}</p>}
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
+                    <div className="text-slate-500">Domain</div>
+                    <div className="text-white truncate">{activeTenant.domain || '—'}</div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
+                    <div className="text-slate-500">Task ID prefix</div>
+                    <div className="text-white font-mono">{activeTenant.ticketPrefix}</div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
+                    <div className="text-slate-500">People</div>
+                    <div className="text-white">{tenantUsers.length}</div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
+                    <div className="text-slate-500">Projects</div>
+                    <div className="text-white">{tenantProjects.length}</div>
+                  </div>
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  You are signed in as <span className="text-white">{currentUser?.name}</span> ({roleLabel(currentUser?.role)}).
+                </div>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => { setActiveView('brand'); setShowOrgMenu(false); }}
+                    className="w-full py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500"
+                  >
+                    Edit name, logo & colours
+                  </button>
+                )}
+              </div>
+            </>
+          )}
         </div>
 
         {/* Project Selector Divider & Dropdown */}
