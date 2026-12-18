@@ -112,18 +112,11 @@ export const KanbanBoard: React.FC = () => {
   const boardRef = useRef<HTMLDivElement>(null);
   const [canLeft, setCanLeft] = useState(false);
   const [canRight, setCanRight] = useState(false);
-  const [arrowTop, setArrowTop] = useState(140);
   const updateArrows = useCallback(() => {
     const el = boardRef.current;
     if (!el) return;
     setCanLeft(el.scrollLeft > 8);
     setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 8);
-    // Put the arrows halfway down the column boxes (To Do, Done, Blocked…).
-    const cols = Array.from(el.children) as HTMLElement[];
-    if (cols.length) {
-      const tallest = Math.max(...cols.map(c => c.offsetHeight));
-      setArrowTop(cols[0].offsetTop + tallest / 2);
-    }
   }, []);
   useEffect(() => {
     updateArrows();
@@ -221,31 +214,32 @@ export const KanbanBoard: React.FC = () => {
 
       {/* Kanban Columns Grid (horizontal scrollable) with Previous / Next arrows */}
       <div className="flex-1 relative min-h-0 flex flex-col">
-      {canLeft && (
-        <button
-          type="button"
-          onClick={() => scrollBoard(-1)}
-          style={{ top: arrowTop }}
-          className="absolute left-2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl flex items-center justify-center"
-          title="Previous columns"
-          aria-label="Previous columns"
-        >
-          <ChevronLeft size={20} />
-        </button>
+      {(canLeft || canRight) && (
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 px-3 py-2 rounded-full bg-slate-900/90 border border-slate-700 shadow-xl backdrop-blur">
+          <button
+            type="button"
+            onClick={() => scrollBoard(-1)}
+            disabled={!canLeft}
+            className="w-9 h-9 rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-600 text-white flex items-center justify-center transition-colors"
+            title="Previous columns"
+            aria-label="Previous columns"
+          >
+            <ChevronLeft size={18} />
+          </button>
+          <span className="text-[11px] text-slate-400 select-none">Columns</span>
+          <button
+            type="button"
+            onClick={() => scrollBoard(1)}
+            disabled={!canRight}
+            className="w-9 h-9 rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-600 text-white flex items-center justify-center transition-colors"
+            title="Next columns (Done, Blocked)"
+            aria-label="Next columns"
+          >
+            <ChevronRight size={18} />
+          </button>
+        </div>
       )}
-      {canRight && (
-        <button
-          type="button"
-          onClick={() => scrollBoard(1)}
-          style={{ top: arrowTop }}
-          className="absolute right-2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl flex items-center justify-center"
-          title="Next columns (Done, Blocked)"
-          aria-label="Next columns"
-        >
-          <ChevronRight size={20} />
-        </button>
-      )}
-      <div ref={boardRef} onScroll={updateArrows} className="flex-1 overflow-x-auto scroll-smooth p-4 sm:p-6 flex gap-4 items-start select-none">
+      <div ref={boardRef} onScroll={updateArrows} className="flex-1 overflow-x-auto scroll-smooth p-4 sm:p-6 pb-20 flex gap-4 items-start select-none">
         {columns.map(col => {
           const colTasks = filteredTasks.filter(t => t.status === col.id);
           const colPoints = colTasks.reduce((sum, t) => sum + t.storyPoints, 0);
