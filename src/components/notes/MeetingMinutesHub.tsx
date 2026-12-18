@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Linkify, firstUrl } from '../common/Linkify';
 import { DateTimePicker } from '../common/DateTimePicker';
 import { useConfirm } from '../common/ConfirmDialog';
 import { formatMeetingDate, isoToLocalInput } from '../../lib/mappers';
@@ -669,12 +670,12 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
             )}
             {selectedNote.location && (() => {
               const raw = selectedNote.location.trim();
-              const url = /^https?:\/\//i.test(raw) ? raw : /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(raw) ? `https://${raw}` : null;
+              const url = firstUrl(raw);
               return (
-                <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80 flex items-center justify-between gap-3">
-                  <span className="text-xs text-slate-300 flex items-center gap-2 min-w-0">
-                    <Video size={14} className="text-cyan-400 shrink-0" />
-                    <span className="truncate">{raw}</span>
+                <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80 flex items-start justify-between gap-3">
+                  <span className="text-xs text-slate-300 flex items-start gap-2 min-w-0">
+                    <Video size={14} className="text-cyan-400 shrink-0 mt-0.5" />
+                    <Linkify text={raw} className="whitespace-pre-line" />
                   </span>
                   {url && (
                     <a
@@ -712,7 +713,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                 Agenda
               </h3>
               <div className="p-3.5 rounded-xl bg-slate-900/40 border border-slate-800 text-xs text-slate-300 whitespace-pre-line leading-relaxed font-mono">
-                {selectedNote.agenda}
+                <Linkify text={selectedNote.agenda} />
               </div>
             </div>
 
@@ -722,7 +723,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                 Discussion & Meeting Notes
               </h3>
               <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-xs text-slate-200 whitespace-pre-line leading-relaxed">
-                {selectedNote.discussion}
+                <Linkify text={selectedNote.discussion} />
               </div>
             </div>
 
