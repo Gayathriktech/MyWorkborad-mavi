@@ -18,7 +18,8 @@ export const Sidebar: React.FC = () => {
     activeView, 
     setActiveView, 
     activeTenant, 
-    tenantTasks, 
+    tenantTasks,
+    activeProject,
     tenantMeetingNotes, 
     activeSprint,
     exportDatabaseJSON,
@@ -26,7 +27,7 @@ export const Sidebar: React.FC = () => {
   } = useWorkspace();
 
   const navItems: { id: ActiveView; label: string; icon: React.FC<{ size?: number; className?: string }>; count?: number }[] = [
-    { id: 'board', label: 'Kanban Board', icon: Kanban, count: tenantTasks.length },
+    { id: 'board', label: 'Kanban Board', icon: Kanban, count: tenantTasks.filter(t => t.projectId === activeProject.id).length },
     { id: 'backlog', label: 'Backlog & Sprints', icon: ListTodo },
     { id: 'table', label: 'Table / List', icon: Table },
     { id: 'notes', label: 'Meetings & Notes', icon: FileText, count: tenantMeetingNotes.length },

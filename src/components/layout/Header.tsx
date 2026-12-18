@@ -32,6 +32,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
     activeProject,
     tenantProjects,
     setActiveProject,
+    tenantTasks,
     filters,
     setFilters,
     logout,
@@ -81,7 +82,18 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
                     }`}
                   >
                     <span className="truncate">{p.name}</span>
-                    <span className="text-[10px] font-mono text-slate-400 uppercase">{p.key}</span>
+                    {(() => {
+                      const all = tenantTasks.filter(t => t.projectId === p.id);
+                      const open = all.filter(t => t.status !== 'done').length;
+                      return (
+                        <span
+                          className="ml-2 shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-slate-950 border border-slate-700 text-slate-300"
+                          title={`${open} open of ${all.length} tasks`}
+                        >
+                          {all.length} {all.length === 1 ? 'task' : 'tasks'}
+                        </span>
+                      );
+                    })()}
                   </button>
                 ))}
               </div>
