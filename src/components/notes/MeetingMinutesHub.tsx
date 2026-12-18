@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { DateTimePicker } from '../common/DateTimePicker';
 import { useConfirm } from '../common/ConfirmDialog';
 import { formatMeetingDate, isoToLocalInput } from '../../lib/mappers';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -356,11 +357,10 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                   <label className="block text-xs font-semibold text-slate-400 mb-1">
                     Date & time
                   </label>
-                  <input
-                    type="datetime-local"
+                  <DateTimePicker
                     value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
+                    onChange={setDate}
+                    className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
                   />
                 </div>
 

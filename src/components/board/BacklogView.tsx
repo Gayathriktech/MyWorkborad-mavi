@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DateTimePicker } from '../common/DateTimePicker';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { Task, Sprint } from '../../types';
 import { TaskCard } from './TaskCard';
@@ -108,20 +109,20 @@ export const BacklogView: React.FC = () => {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Start Date</label>
-                <input
-                  type="date"
+                <DateTimePicker
+                  mode="date"
                   value={newSprintStart}
-                  onChange={(e) => setNewSprintStart(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                  onChange={setNewSprintStart}
+                  className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
                 />
               </div>
               <div>
                 <label className="block text-xs text-slate-400 mb-1">End Date</label>
-                <input
-                  type="date"
+                <DateTimePicker
+                  mode="date"
                   value={newSprintEnd}
-                  onChange={(e) => setNewSprintEnd(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                  onChange={setNewSprintEnd}
+                  className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
                 />
               </div>
             </div>

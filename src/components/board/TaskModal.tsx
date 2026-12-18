@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DateTimePicker } from '../common/DateTimePicker';
 import { useConfirm } from '../common/ConfirmDialog';
 import { Task, TaskStatus, TaskPriority } from '../../types';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -281,11 +282,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
               <label className="block text-xs font-semibold text-slate-400 mb-1">
                 Due Date
               </label>
-              <input
-                type="date"
+              <DateTimePicker
+                mode="date"
                 value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                onChange={setDueDate}
+                placeholder="No due date"
+                className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
               />
             </div>
 
