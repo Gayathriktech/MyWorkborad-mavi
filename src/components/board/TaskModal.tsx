@@ -34,6 +34,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
     createTask,
     updateTask,
     deleteTask,
+    canDeleteTask,
     addSubtask,
     toggleSubtask,
     addComment,
@@ -151,7 +152,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
           </div>
 
           <div className="flex items-center gap-2">
-            {isEditing && (
+            {isEditing && task && canDeleteTask(task.id) && (
               <button
                 type="button"
                 onClick={handleDelete}

@@ -68,6 +68,7 @@ interface WorkspaceContextType {
   updateTask: (taskId: string, updates: Partial<Task>) => void;
   moveTaskStatus: (taskId: string, newStatus: TaskStatus) => void;
   deleteTask: (taskId: string) => void;
+  canDeleteTask: (taskId: string) => boolean;
   addSubtask: (taskId: string, title: string) => void;
   toggleSubtask: (taskId: string, subtaskId: string) => void;
   addComment: (taskId: string, content: string) => void;
@@ -260,10 +261,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // ---------- Write helper ----------------------------------------------
   // Apply the change on screen immediately, save it, and reload if the database refuses.
-  const save = useCallback(async (label: string, op: PromiseLike<{ error: { message: string } | null }>) => {
-    const { error } = await op;
-    if (error) {
-      showToast(`${label} failed: ${error.message}`);
+  const save = useCallback(async (label: string, op: PromiseLike<{ error: { message: string } | null; data?: unknown }>, expectRows = false) => {
+    const { error, data } = await op;
+    const refused = !error && expectRows && Array.isArray(data) && data.length === 0;
+    if (error || refused) {
+      showToast(refused ? `${label}: you don't have permission to do this` : `${label} failed: ${error!.message}`);
       if (session?.user) loadAll(session.user.id);
       return false;
     }
@@ -430,14 +432,22 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const updateTask = (taskId: string, updates: Partial<Task>) => {
     setTasks(prev => prev.map(t => (t.id === taskId ? { ...t, ...updates, updatedAt: now() } : t)));
-    save('Saving task', supabase.from('tasks').update(fromTask(updates)).eq('id', taskId));
+    save('Saving task', supabase.from('tasks').update(fromTask(updates)).eq('id', taskId).select('id'), true);
+  };
+
+  const canDeleteTask = (taskId: string) => {
+    if (isAdmin) return true;
+    const t = tasks.find(x => x.id === taskId);
+    const p = t && projects.find(x => x.id === t.projectId);
+    return Boolean(isLead && p && p.leadId === currentUser?.id);
   };
 
   const moveTaskStatus = (taskId: string, newStatus: TaskStatus) => updateTask(taskId, { status: newStatus });
 
   const deleteTask = (taskId: string) => {
+    if (!canDeleteTask(taskId)) { showToast('Only an admin or the project lead can delete tasks'); return; }
     setTasks(prev => prev.filter(t => t.id !== taskId));
-    save('Deleting task', supabase.from('tasks').delete().eq('id', taskId)).then(ok => ok && showToast('Task deleted'));
+    save('Deleting task', supabase.from('tasks').delete().eq('id', taskId).select('id'), true).then(ok => ok && showToast('Task deleted'));
   };
 
   const addSubtask = (taskId: string, title: string) => {
@@ -498,7 +508,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const merged = { ...m, ...updates };
       return { ...merged, attendees: [...merged.attendeeIds.map(nameOf), ...merged.guests] };
     }));
-    save('Saving meeting', supabase.from('meetings').update(fromMeeting(updates)).eq('id', noteId)).then(async ok => {
+    save('Saving meeting', supabase.from('meetings').update(fromMeeting(updates)).eq('id', noteId).select('id'), true).then(async ok => {
       if (ok && updates.attendeeIds) await syncAttendees(noteId, updates.attendeeIds);
       if (ok) showToast('Meeting updated');
     });
@@ -506,7 +516,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const deleteMeetingNote = (noteId: string) => {
     setMeetingNotes(prev => prev.filter(m => m.id !== noteId));
-    save('Deleting meeting', supabase.from('meetings').delete().eq('id', noteId)).then(ok => ok && showToast('Meeting deleted'));
+    save('Deleting meeting', supabase.from('meetings').delete().eq('id', noteId).select('id'), true).then(ok => ok && showToast('Meeting deleted'));
   };
 
   const convertActionItemToTask = (meetingId: string, actionItem: ActionItem, targetSprintId?: string): Task => {
@@ -564,7 +574,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         projectMembers, setProjectMember,
         sprints, activeSprint, createSprint, updateSprintStatus,
         tasks, tenantTasks: tasks, projectTasks,
-        createTask, updateTask, moveTaskStatus, deleteTask, addSubtask, toggleSubtask, addComment,
+        createTask, updateTask, moveTaskStatus, deleteTask, canDeleteTask, addSubtask, toggleSubtask, addComment,
         meetingNotes, tenantMeetingNotes: meetingNotes,
         createMeetingNote, updateMeetingNote, deleteMeetingNote, convertActionItemToTask,
         filters, setFilters, resetFilters: () => setFilters(EMPTY_FILTERS),
