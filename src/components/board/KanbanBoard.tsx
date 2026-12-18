@@ -215,27 +215,26 @@ export const KanbanBoard: React.FC = () => {
       {/* Kanban Columns Grid (horizontal scrollable) with Previous / Next arrows */}
       <div className="flex-1 relative min-h-0 flex flex-col">
       {(canLeft || canRight) && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 px-3 py-2 rounded-full bg-slate-900/90 border border-slate-700 shadow-xl backdrop-blur">
+        <div className="absolute bottom-4 right-6 z-20 flex items-center gap-2">
           <button
             type="button"
             onClick={() => scrollBoard(-1)}
             disabled={!canLeft}
-            className="w-9 h-9 rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-600 text-white flex items-center justify-center transition-colors"
+            className="flex items-center gap-1 pl-2 pr-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             title="Previous columns"
-            aria-label="Previous columns"
           >
-            <ChevronLeft size={18} />
+            <ChevronLeft size={16} />
+            <span>Previous</span>
           </button>
-          <span className="text-[11px] text-slate-400 select-none">Columns</span>
           <button
             type="button"
             onClick={() => scrollBoard(1)}
             disabled={!canRight}
-            className="w-9 h-9 rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-600 text-white flex items-center justify-center transition-colors"
+            className="flex items-center gap-1 pl-3.5 pr-2 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
             title="Next columns (Done, Blocked)"
-            aria-label="Next columns"
           >
-            <ChevronRight size={18} />
+            <span>Next</span>
+            <ChevronRight size={16} />
           </button>
         </div>
       )}
