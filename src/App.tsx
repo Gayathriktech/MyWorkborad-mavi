@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ConfirmProvider } from './components/common/ConfirmDialog';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { LoginPage, SetPasswordPage, StatusScreen } from './components/auth/LoginPage';
 import { supabase, arrivedToSetPassword } from './lib/supabase';
@@ -96,7 +97,9 @@ const MainWorkspaceContent: React.FC = () => {
 export default function App() {
   return (
     <WorkspaceProvider>
+      <ConfirmProvider>
       <MainWorkspaceContent />
+      </ConfirmProvider>
     </WorkspaceProvider>
   );
 }

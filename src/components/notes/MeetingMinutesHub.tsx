@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useConfirm } from '../common/ConfirmDialog';
 import { formatMeetingDate, isoToLocalInput } from '../../lib/mappers';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { MeetingNote, MeetingType, ActionItem } from '../../types';
@@ -43,6 +44,7 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ openCreate
   const [selectedNote, setSelectedNote] = useState<MeetingNote | null>(
     tenantMeetingNotes[0] || null
   );
+  const confirmDialog = useConfirm();
   const [isCreating, setIsCreating] = useState(openCreateRequest > 0);
   useEffect(() => {
     if (openCreateRequest > 0) setIsCreating(true);
@@ -544,8 +546,8 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                 </button>
                 {(isAdmin || selectedNote.organizerId === currentUser?.id) && (
                 <button
-                  onClick={() => {
-                    if (confirm('Delete this meeting note?')) {
+                  onClick={async () => {
+                    if (await confirmDialog({ title: 'Delete this meeting?', message: `"${selectedNote.title}" and its notes will be removed for everyone. This can't be undone.`, confirmLabel: 'Delete', danger: true })) {
                       deleteMeetingNote(selectedNote.id);
                       setSelectedNote(null);
                     }

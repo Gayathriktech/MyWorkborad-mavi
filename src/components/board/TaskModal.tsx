@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useConfirm } from '../common/ConfirmDialog';
 import { Task, TaskStatus, TaskPriority } from '../../types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { 
@@ -115,9 +116,10 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
     setNewCommentText('');
   };
 
-  const handleDelete = () => {
+  const confirmDialog = useConfirm();
+  const handleDelete = async () => {
     if (!task) return;
-    if (confirm(`Are you sure you want to delete ${task.key}?`)) {
+    if (await confirmDialog({ title: `Delete ${task.key}?`, message: `"${task.title}" will be removed for everyone. This can't be undone.`, confirmLabel: 'Delete', danger: true })) {
       deleteTask(task.id);
       onClose();
     }
