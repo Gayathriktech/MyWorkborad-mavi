@@ -211,7 +211,7 @@ export const KanbanBoard: React.FC = () => {
         <button
           type="button"
           onClick={() => scrollBoard(-1)}
-          className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl flex items-center justify-center"
+          className="absolute left-2 top-24 z-20 w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl flex items-center justify-center"
           title="Previous columns"
           aria-label="Previous columns"
         >
@@ -222,7 +222,7 @@ export const KanbanBoard: React.FC = () => {
         <button
           type="button"
           onClick={() => scrollBoard(1)}
-          className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl flex items-center justify-center"
+          className="absolute right-2 top-24 z-20 w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl flex items-center justify-center"
           title="Next columns (Done, Blocked)"
           aria-label="Next columns"
         >
