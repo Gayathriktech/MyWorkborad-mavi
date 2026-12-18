@@ -367,16 +367,18 @@ export const BrandCustomizer: React.FC = () => {
                 <Eye size={14} className="text-cyan-400" />
                 Preview
               </span>
-              <span className="text-[10px] text-slate-400">How your name, logo and colours will look</span>
+              <span className="text-[10px] text-slate-400">Shows how your colours and name will look. Not clickable.</span>
             </div>
 
             {/* Mock Header Preview */}
             <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl space-y-4 pointer-events-none select-none" aria-hidden="true">
               <div className="pb-3 border-b border-slate-800 flex items-center justify-between">
                 <BrandLogo tenant={previewTenant} size="sm" />
-                <span className="flex items-center gap-1.5 text-[10px] text-slate-400">
-                  <span className="w-4 h-4 rounded-full border border-slate-600" style={{ backgroundColor: primaryColor }} />
-                  <span className="w-4 h-4 rounded-full border border-slate-600" style={{ backgroundColor: accentColor }} />
+                <span
+                  className="px-3 py-1 rounded-lg text-xs font-semibold text-white shadow-sm"
+                  style={{ backgroundColor: primaryColor }}
+                >
+                  + New Task
                 </span>
               </div>
 
@@ -422,10 +424,11 @@ export const BrandCustomizer: React.FC = () => {
                   Executive Steering Committee
                 </div>
                 <div
-                  className="w-full h-2 rounded-full"
-                  style={{ background: `linear-gradient(90deg, ${primaryColor}, ${accentColor})` }}
-                  title="Your colours"
-                />
+                  className="w-full py-1.5 rounded-lg text-xs font-semibold text-white text-center"
+                  style={{ background: `linear-gradient(135deg, ${primaryColor}, ${accentColor})` }}
+                >
+                  Convert to Task
+                </div>
               </div>
             </div>
 
