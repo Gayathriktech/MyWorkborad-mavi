@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { ProfileModal } from '../team/ProfileModal';
+import { UserCircle } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { BrandLogo } from '../common/BrandLogo';
 import { 
@@ -44,6 +46,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showProjectMenu, setShowProjectMenu] = useState(false);
   const [showOrgMenu, setShowOrgMenu] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
 
   return (
     <header className="h-16 border-b border-slate-800 bg-slate-900/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
@@ -210,6 +213,14 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
                 <div className="text-[10px] text-indigo-400 font-mono mt-1">{roleLabel(currentUser?.role)} · {activeTenant.name}</div>
               </div>
 
+              <button
+                onClick={() => { setShowUserMenu(false); setShowProfile(true); }}
+                className="w-full flex items-center gap-2 px-3 py-2 mt-1 text-xs text-slate-200 hover:bg-slate-800 rounded-xl transition-colors"
+              >
+                <UserCircle size={13} />
+                <span>My profile</span>
+              </button>
+
               <div className="pt-2 border-t border-slate-800 mt-1">
                 <button
                   onClick={() => {
@@ -248,6 +259,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
           <span>New Task</span>
         </button>
       </div>
+      {showProfile && <ProfileModal onClose={() => setShowProfile(false)} />}
     </header>
   );
 };

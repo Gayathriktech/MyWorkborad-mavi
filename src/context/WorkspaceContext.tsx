@@ -40,6 +40,7 @@ interface WorkspaceContextType {
   tenantUsers: User[];
   inviteUser: (data: { email: string; name: string; role: UserRole; department: string; title: string; password?: string }) => Promise<boolean>;
   updateUserRole: (userId: string, role: UserRole) => void;
+  updateMyProfile: (data: { name: string; title: string; department: string; phone: string }) => Promise<boolean>;
   reassignAllTasks: (fromUserId: string, toUserId: string) => void;
   logout: () => void;
 
@@ -318,6 +319,19 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return true;
   };
 
+  const updateMyProfile: WorkspaceContextType['updateMyProfile'] = async (data) => {
+    if (!currentUser) return false;
+    const ok = await save('Saving profile', supabase.from('profiles')
+      .update({ name: data.name, title: data.title, department: data.department, phone: data.phone || null })
+      .eq('id', currentUser.id).select('id'), true);
+    if (ok) {
+      const merged = { ...currentUser, ...data, phone: data.phone || undefined };
+      setCurrentUser(merged);
+      setUsers(prev => prev.map(u => (u.id === currentUser.id ? { ...u, name: data.name, title: data.title, department: data.department } : u)));
+    }
+    return ok;
+  };
+
   const updateUserRole = (userId: string, role: UserRole) => {
     setUsers(prev => prev.map(u => (u.id === userId ? { ...u, role } : u)));
     save('Changing role', supabase.from('profiles').update({ role }).eq('id', userId)).then(ok => ok && showToast(`Role updated to ${role}`));
@@ -567,7 +581,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       value={{
         session, loading, noAccess, accessError, signOut, reload,
         activeTenant: tenant, updateTenantBrand,
-        currentUser, isAdmin, isLead, tenantUsers: users, inviteUser, updateUserRole, reassignAllTasks,
+        currentUser, isAdmin, isLead, tenantUsers: users, inviteUser, updateUserRole, updateMyProfile, reassignAllTasks,
         logout: () => { signOut(); },
         activeView, setActiveView,
         activeProject, hasProject, setActiveProject: p => setActiveProjectId(p.id), tenantProjects: projects, createProject,
