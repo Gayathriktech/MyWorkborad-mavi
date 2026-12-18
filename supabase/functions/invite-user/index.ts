@@ -47,9 +47,32 @@ Deno.serve(async (req) => {
   });
   if (invErr) return json({ error: invErr.message }, 400);
 
-  const { error: mailErr } = await admin.auth.admin.inviteUserByEmail(email, {
-    redirectTo: typeof body.redirectTo === 'string' ? body.redirectTo : undefined,
-  });
+  // Option 1: admin sets a temporary password; no email is sent.
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (password) {
+    if (password.length < 8) {
+      await admin.from('invitations').delete().eq('email', email);
+      return json({ error: 'Password must be at least 8 characters' }, 400);
+    }
+    const { error: createErr } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+    if (!createErr) return json({ ok: true, created: true }); // profile is made by the new-user trigger
+    if (!/already (been )?registered|already exists/i.test(createErr.message)) {
+      await admin.from('invitations').delete().eq('email', email);
+      return json({ error: createErr.message }, 400);
+    }
+    // Login exists already: fall through to the linking code below.
+  }
+
+  // Option 2: email invite (Supabase's free email allows only a few per hour).
+  let mailErr: { message: string } | null = null;
+  if (password) {
+    mailErr = { message: 'already registered' };
+  } else {
+    const { error } = await admin.auth.admin.inviteUserByEmail(email, {
+      redirectTo: typeof body.redirectTo === 'string' ? body.redirectTo : undefined,
+    });
+    mailErr = error;
+  }
   if (mailErr) {
     // The person may already have a login (e.g. created in the Supabase dashboard)
     // but no profile yet. In that case, link them to this organization directly.

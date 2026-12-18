@@ -48,7 +48,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
   const [dueDate, setDueDate] = useState(
     task?.dueDate || new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0]
   );
-  const [tagsStr, setTagsStr] = useState(task?.tags.join(', ') || 'Frontend, Architecture');
+  const [tagsStr, setTagsStr] = useState(task?.tags.join(', ') || '');
   const [clientRef, setClientRef] = useState(task?.clientRef || '');
 
   // Subtask & Comment inputs

@@ -38,7 +38,7 @@ interface WorkspaceContextType {
   isAdmin: boolean;
   isLead: boolean;
   tenantUsers: User[];
-  inviteUser: (data: { email: string; name: string; role: UserRole; department: string; title: string }) => Promise<boolean>;
+  inviteUser: (data: { email: string; name: string; role: UserRole; department: string; title: string; password?: string }) => Promise<boolean>;
   updateUserRole: (userId: string, role: UserRole) => void;
   reassignAllTasks: (fromUserId: string, toUserId: string) => void;
   logout: () => void;
@@ -308,7 +308,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       showToast(`Invite failed: ${msg}`);
       return false;
     }
-    showToast(res?.linkedExisting ? `${data.name} already had a login and is now added` : `Invitation email sent to ${data.email}`);
+    showToast(
+      res?.linkedExisting ? `${data.name} already had a login and is now added`
+      : res?.created ? `${data.name} added. Share the email and password with them privately.`
+      : `Invitation email sent to ${data.email}`);
     if (session?.user) loadAll(session.user.id);
     return true;
   };

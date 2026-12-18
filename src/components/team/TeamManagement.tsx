@@ -29,6 +29,8 @@ export const TeamManagement: React.FC = () => {
   const [role, setRole] = useState<UserRole>('user');
   const [department, setDepartment] = useState('');
   const [title, setTitle] = useState('');
+  const [usePassword, setUsePassword] = useState(true);
+  const [tempPassword, setTempPassword] = useState('');
 
   // Project form
   const [projName, setProjName] = useState('');
@@ -48,11 +50,12 @@ export const TeamManagement: React.FC = () => {
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    const ok = await inviteUser({ email: email.trim(), name: name.trim(), role, department, title });
+    if (usePassword && tempPassword.length < 8) { return; }
+    const ok = await inviteUser({ email: email.trim(), name: name.trim(), role, department, title, password: usePassword ? tempPassword : undefined });
     setBusy(false);
     if (ok) {
       setPanel('none');
-      setName(''); setEmail(''); setTitle(''); setDepartment(''); setRole('user');
+      setName(''); setEmail(''); setTitle(''); setDepartment(''); setRole('user'); setTempPassword('');
     }
   };
 
@@ -134,8 +137,8 @@ export const TeamManagement: React.FC = () => {
 
       {panel === 'invite' && isAdmin && (
         <form onSubmit={handleInvite} className="p-5 rounded-2xl bg-slate-900 border border-slate-700 space-y-3 max-w-xl">
-          <h3 className="text-sm font-bold text-white flex items-center gap-2"><Mail size={16} className="text-indigo-400" /> Invite someone to {activeTenant.name}</h3>
-          <p className="text-[11px] text-slate-400">They get an email with a link to choose their password. They only see what their role allows.</p>
+          <h3 className="text-sm font-bold text-white flex items-center gap-2"><Mail size={16} className="text-indigo-400" /> Add someone to {activeTenant.name}</h3>
+          <p className="text-[11px] text-slate-400">They only see what their role allows.</p>
           <div className="grid grid-cols-2 gap-3">
             <div><label className="block text-xs text-slate-400 mb-1">Full name</label><input required value={name} onChange={e => setName(e.target.value)} className={field} /></div>
             <div><label className="block text-xs text-slate-400 mb-1">Email</label><input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={`name@${activeTenant.domain}`} className={field} /></div>
@@ -152,9 +155,22 @@ export const TeamManagement: React.FC = () => {
             <div><label className="block text-xs text-slate-400 mb-1">Department</label><input value={department} onChange={e => setDepartment(e.target.value)} placeholder="e.g. Science" className={field} /></div>
             <div><label className="block text-xs text-slate-400 mb-1">Title</label><input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Teacher" className={field} /></div>
           </div>
+          <div className="rounded-xl border border-slate-700 p-3 space-y-2">
+            <label className="flex items-center gap-2 text-xs text-white">
+              <input type="radio" checked={usePassword} onChange={() => setUsePassword(true)} className="accent-indigo-500" />
+              Set a temporary password now (no email; you share it with them)
+            </label>
+            {usePassword && (
+              <input type="text" value={tempPassword} onChange={e => setTempPassword(e.target.value)} placeholder="Temporary password, 8+ characters" minLength={8} required className={field} autoComplete="off" />
+            )}
+            <label className="flex items-center gap-2 text-xs text-white">
+              <input type="radio" checked={!usePassword} onChange={() => setUsePassword(false)} className="accent-indigo-500" />
+              Send an invite email (limited to a few per hour)
+            </label>
+          </div>
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" onClick={() => setPanel('none')} className="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
-            <button disabled={busy} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60">{busy ? 'Sending…' : 'Send invite'}</button>
+            <button disabled={busy} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60">{busy ? 'Saving…' : usePassword ? 'Add person' : 'Send invite'}</button>
           </div>
         </form>
       )}
