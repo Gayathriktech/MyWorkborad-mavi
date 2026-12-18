@@ -657,6 +657,16 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
             </div>
 
             {/* Meeting link / place */}
+            {!selectedNote.location && canEdit(selectedNote) && (
+              <button
+                type="button"
+                onClick={() => startEdit(selectedNote)}
+                className="w-full p-3 rounded-xl border border-dashed border-slate-700 text-xs text-slate-400 hover:text-white hover:border-cyan-600 flex items-center gap-2 transition-colors"
+              >
+                <Video size={14} className="text-cyan-400" />
+                <span>+ Add meeting link (Google Meet, Zoom, Teams) or place</span>
+              </button>
+            )}
             {selectedNote.location && (() => {
               const raw = selectedNote.location.trim();
               const url = /^https?:\/\//i.test(raw) ? raw : /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(raw) ? `https://${raw}` : null;
