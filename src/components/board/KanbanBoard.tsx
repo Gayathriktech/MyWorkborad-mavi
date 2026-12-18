@@ -112,17 +112,31 @@ export const KanbanBoard: React.FC = () => {
   const boardRef = useRef<HTMLDivElement>(null);
   const [canLeft, setCanLeft] = useState(false);
   const [canRight, setCanRight] = useState(false);
+  const [arrowTop, setArrowTop] = useState(140);
   const updateArrows = useCallback(() => {
     const el = boardRef.current;
     if (!el) return;
     setCanLeft(el.scrollLeft > 8);
     setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 8);
+    // Put the arrows halfway down the column boxes (To Do, Done, Blocked…).
+    const cols = Array.from(el.children) as HTMLElement[];
+    if (cols.length) {
+      const tallest = Math.max(...cols.map(c => c.offsetHeight));
+      setArrowTop(cols[0].offsetTop + tallest / 2);
+    }
   }, []);
   useEffect(() => {
     updateArrows();
     window.addEventListener('resize', updateArrows);
     return () => window.removeEventListener('resize', updateArrows);
   }, [updateArrows, filteredTasks.length]);
+  useEffect(() => {
+    const el = boardRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => updateArrows());
+    Array.from(el.children).forEach(c => ro.observe(c));
+    return () => ro.disconnect();
+  }, [updateArrows, filteredTasks]);
   const scrollBoard = (dir: 1 | -1) => {
     const el = boardRef.current;
     if (el) el.scrollBy({ left: dir * Math.max(320, el.clientWidth * 0.8), behavior: 'smooth' });
@@ -211,7 +225,8 @@ export const KanbanBoard: React.FC = () => {
         <button
           type="button"
           onClick={() => scrollBoard(-1)}
-          className="absolute left-2 top-24 z-20 w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl flex items-center justify-center"
+          style={{ top: arrowTop }}
+          className="absolute left-2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl flex items-center justify-center"
           title="Previous columns"
           aria-label="Previous columns"
         >
@@ -222,7 +237,8 @@ export const KanbanBoard: React.FC = () => {
         <button
           type="button"
           onClick={() => scrollBoard(1)}
-          className="absolute right-2 top-24 z-20 w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl flex items-center justify-center"
+          style={{ top: arrowTop }}
+          className="absolute right-2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl flex items-center justify-center"
           title="Next columns (Done, Blocked)"
           aria-label="Next columns"
         >
