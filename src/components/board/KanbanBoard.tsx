@@ -133,6 +133,11 @@ export const KanbanBoard: React.FC = () => {
     Array.from(el.children).forEach(c => ro.observe(c));
     return () => ro.disconnect();
   }, [updateArrows, filteredTasks]);
+  // When the search or filters change, jump back to the first column so results are in view.
+  useEffect(() => {
+    boardRef.current?.scrollTo({ left: 0 });
+    updateArrows();
+  }, [filters.search, filters.priority, filters.assigneeId, filters.tag, updateArrows]);
   const scrollBoard = (dir: 1 | -1) => {
     const el = boardRef.current;
     if (el) el.scrollBy({ left: dir * Math.max(320, el.clientWidth * 0.8), behavior: 'smooth' });
@@ -242,7 +247,9 @@ export const KanbanBoard: React.FC = () => {
         </div>
       )}
       <div ref={boardRef} onScroll={updateArrows} className="flex-1 overflow-x-auto scroll-smooth p-4 sm:p-6 pb-20 flex gap-4 items-start select-none">
-        {visibleColumns.map(col => {
+        {(hasActiveFilters && filteredTasks.length > 0
+          ? visibleColumns.filter(c => filteredTasks.some(t => t.status === c.id))
+          : visibleColumns).map(col => {
           const colTasks = filteredTasks.filter(t => t.status === col.id);
           const colPoints = colTasks.reduce((sum, t) => sum + t.storyPoints, 0);
           const isDragOver = dragOverColumn === col.id;
@@ -253,7 +260,7 @@ export const KanbanBoard: React.FC = () => {
               onDragOver={(e) => handleDragOver(e, col.id)}
               onDragLeave={() => setDragOverColumn(null)}
               onDrop={(e) => handleDrop(e, col.id)}
-              className={`w-72 sm:w-80 shrink-0 bg-slate-900/60 border rounded-2xl flex flex-col max-h-full transition-all duration-200 ${
+              className={`flex-1 min-w-[230px] max-w-[420px] bg-slate-900/60 border rounded-2xl flex flex-col max-h-full transition-all duration-200 ${
                 isDragOver 
                   ? 'border-cyan-400 ring-2 ring-cyan-500/20 bg-slate-850' 
                   : 'border-slate-800/80'
