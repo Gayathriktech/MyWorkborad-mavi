@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { Task, TaskStatus } from '../../types';
 import { TaskCard } from './TaskCard';
@@ -13,7 +13,9 @@ import {
   CheckCircle2, 
   AlertOctagon, 
   Clock,
-  Sparkles
+  Sparkles,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 
 export const KanbanBoard: React.FC = () => {
@@ -106,6 +108,26 @@ export const KanbanBoard: React.FC = () => {
 
   const hasActiveFilters = filters.search || filters.priority || filters.assigneeId || filters.tag;
 
+  // Previous / Next arrows for columns that don't fit on screen
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [canLeft, setCanLeft] = useState(false);
+  const [canRight, setCanRight] = useState(false);
+  const updateArrows = useCallback(() => {
+    const el = boardRef.current;
+    if (!el) return;
+    setCanLeft(el.scrollLeft > 8);
+    setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 8);
+  }, []);
+  useEffect(() => {
+    updateArrows();
+    window.addEventListener('resize', updateArrows);
+    return () => window.removeEventListener('resize', updateArrows);
+  }, [updateArrows, filteredTasks.length]);
+  const scrollBoard = (dir: 1 | -1) => {
+    const el = boardRef.current;
+    if (el) el.scrollBy({ left: dir * Math.max(320, el.clientWidth * 0.8), behavior: 'smooth' });
+  };
+
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-slate-950">
       
@@ -183,8 +205,31 @@ export const KanbanBoard: React.FC = () => {
         </div>
       </div>
 
-      {/* Kanban Columns Grid (horizontal scrollable) */}
-      <div className="flex-1 overflow-x-auto p-4 sm:p-6 flex gap-4 items-start select-none">
+      {/* Kanban Columns Grid (horizontal scrollable) with Previous / Next arrows */}
+      <div className="flex-1 relative min-h-0 flex flex-col">
+      {canLeft && (
+        <button
+          type="button"
+          onClick={() => scrollBoard(-1)}
+          className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl flex items-center justify-center"
+          title="Previous columns"
+          aria-label="Previous columns"
+        >
+          <ChevronLeft size={20} />
+        </button>
+      )}
+      {canRight && (
+        <button
+          type="button"
+          onClick={() => scrollBoard(1)}
+          className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl flex items-center justify-center"
+          title="Next columns (Done, Blocked)"
+          aria-label="Next columns"
+        >
+          <ChevronRight size={20} />
+        </button>
+      )}
+      <div ref={boardRef} onScroll={updateArrows} className="flex-1 overflow-x-auto scroll-smooth p-4 sm:p-6 flex gap-4 items-start select-none">
         {columns.map(col => {
           const colTasks = filteredTasks.filter(t => t.status === col.id);
           const colPoints = colTasks.reduce((sum, t) => sum + t.storyPoints, 0);
@@ -279,6 +324,7 @@ export const KanbanBoard: React.FC = () => {
             </div>
           );
         })}
+      </div>
       </div>
 
       {/* Task Detail / Edit Modal */}
