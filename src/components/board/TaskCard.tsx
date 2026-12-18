@@ -19,7 +19,7 @@ interface TaskCardProps {
 }
 
 export const TaskCard: React.FC<TaskCardProps> = ({ task, onClick }) => {
-  const { tenantUsers, moveTaskStatus, activeTenant } = useWorkspace();
+  const { tenantUsers, moveTaskStatus, activeTenant, isViewer, currentUser } = useWorkspace();
   const [showStatusMenu, setShowStatusMenu] = useState(false);
 
   const assignee = tenantUsers.find(u => u.id === task.assigneeId);
@@ -86,7 +86,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, onClick }) => {
               <div className="px-2 py-1 text-[9px] font-bold text-slate-500 uppercase tracking-wider">
                 Move to Status
               </div>
-              {statusOptions.map(opt => (
+              {statusOptions.filter(opt => !(isViewer && opt.id === 'blocked')).map(opt => (
                 <button
                   key={opt.id}
                   onClick={() => {

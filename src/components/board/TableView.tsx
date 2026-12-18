@@ -13,7 +13,10 @@ import {
 } from 'lucide-react';
 
 export const TableView: React.FC = () => {
-  const { projectTasks, tenantUsers, moveTaskStatus, activeTenant } = useWorkspace();
+  const { projectTasks, tenantUsers, moveTaskStatus, activeTenant,
+    isViewer,
+    currentUser,
+  } = useWorkspace();
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortField, setSortField] = useState<keyof Task>('createdAt');
@@ -138,6 +141,7 @@ export const TableView: React.FC = () => {
                   <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
                     <select
                       value={task.status}
+                      disabled={isViewer && task.assigneeId !== currentUser?.id}
                       onChange={(e: any) => moveTaskStatus(task.id, e.target.value)}
                       className="px-2 py-1 rounded bg-slate-800 border border-slate-700 text-[11px] text-slate-200"
                     >
@@ -146,7 +150,7 @@ export const TableView: React.FC = () => {
                       <option value="in_progress">In Progress</option>
                       <option value="review">Review / QA</option>
                       <option value="done">Done</option>
-                      <option value="blocked">Blocked</option>
+                      {(!isViewer || task.status === 'blocked') && <option value="blocked">Blocked</option>}
                     </select>
                   </td>
                   <td className="py-3 px-4">

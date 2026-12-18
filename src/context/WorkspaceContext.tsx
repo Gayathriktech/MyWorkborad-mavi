@@ -37,6 +37,7 @@ interface WorkspaceContextType {
   currentUser: User | null;
   isAdmin: boolean;
   isLead: boolean;
+  isViewer: boolean; // role 'user': views what admins assign; can only move their own tasks
   tenantUsers: User[];
   inviteUser: (data: { email: string; name: string; role: UserRole; department: string; title: string; password?: string }) => Promise<boolean>;
   updateUserRole: (userId: string, role: UserRole) => void;
@@ -581,7 +582,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       value={{
         session, loading, noAccess, accessError, signOut, reload,
         activeTenant: tenant, updateTenantBrand,
-        currentUser, isAdmin, isLead, tenantUsers: users, inviteUser, updateUserRole, updateMyProfile, reassignAllTasks,
+        currentUser, isAdmin, isLead, isViewer: currentUser?.role === 'user', tenantUsers: users, inviteUser, updateUserRole, updateMyProfile, reassignAllTasks,
         logout: () => { signOut(); },
         activeView, setActiveView,
         activeProject, hasProject, setActiveProject: p => setActiveProjectId(p.id), tenantProjects: projects, createProject,

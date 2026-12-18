@@ -39,6 +39,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
     setFilters,
     logout,
     isAdmin,
+    isViewer,
     setActiveView,
     tenantUsers,
   } = useWorkspace();
@@ -238,6 +239,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
         </div>
 
         {/* Quick Action Buttons */}
+        {!isViewer && (<>
         <button
           onClick={onOpenCreateMeeting}
           className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors"
@@ -258,6 +260,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
           <Plus size={15} />
           <span>New Task</span>
         </button>
+        </>)}
       </div>
       {showProfile && <ProfileModal onClose={() => setShowProfile(false)} />}
     </header>

@@ -41,6 +41,7 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ openCreate
     convertActionItemToTask,
     currentUser,
     isAdmin,
+    isViewer,
     activeSprint,
     showToast
   } = useWorkspace();
@@ -255,13 +256,15 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
               </p>
             </div>
 
-            <button
+            {!isViewer && (
+<button
               onClick={startCreate}
               className="p-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white shadow-sm transition-colors"
               title="Log New Meeting Minutes"
             >
               <Plus size={16} />
             </button>
+)}
           </div>
 
           {/* Search bar */}
@@ -787,7 +790,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                             <span>{item.taskKeyRef || 'LINKED'}</span>
                             <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
                           </span>
-                        ) : (
+                        ) : isViewer ? null : (
                           <button
                             type="button"
                             onClick={() => handleConvertActionItem(item)}
@@ -814,12 +817,14 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                 Choose a meeting from the left sidebar or log a new interaction.
               </p>
             </div>
-            <button
+            {!isViewer && (
+<button
               onClick={startCreate}
               className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-cyan-600 hover:bg-cyan-500 transition-colors"
             >
               Log New Meeting
             </button>
+)}
           </div>
         )}
       </div>

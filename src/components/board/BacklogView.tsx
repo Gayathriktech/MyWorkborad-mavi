@@ -26,6 +26,7 @@ export const BacklogView: React.FC = () => {
     createSprint, 
     updateSprintStatus,
     updateTask,
+    isViewer,
   } = useWorkspace();
 
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
@@ -100,6 +101,7 @@ export const BacklogView: React.FC = () => {
           </p>
         </div>
 
+        {!isViewer && (
         <button
           onClick={() => setIsCreatingSprint(true)}
           className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors"
@@ -107,6 +109,7 @@ export const BacklogView: React.FC = () => {
           <Plus size={14} />
           <span>Create Sprint</span>
         </button>
+        )}
       </div>
 
       {/* New Sprint Modal */}
@@ -210,7 +213,7 @@ export const BacklogView: React.FC = () => {
                   <span className="text-xs font-mono text-slate-400 flex items-center gap-1">
                     <Calendar size={12} /> {sprint.startDate} → {sprint.endDate}
                   </span>
-                  {sprint.status === 'planning' && (
+                  {!isViewer && sprint.status === 'planning' && (
                     <button
                       onClick={() => startSprint(sprint)}
                       className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 transition-colors"
@@ -219,7 +222,7 @@ export const BacklogView: React.FC = () => {
                       <Play size={14} /> <span>Start Sprint</span>
                     </button>
                   )}
-                  {sprint.status === 'active' && (
+                  {!isViewer && sprint.status === 'active' && (
                     <button
                       onClick={() => completeSprint(sprint)}
                       className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-emerald-400 bg-emerald-950/40 border border-emerald-700/50 hover:bg-emerald-900/40 transition-colors"
@@ -227,7 +230,7 @@ export const BacklogView: React.FC = () => {
                       <CheckCircle size={14} /> <span>Complete Sprint</span>
                     </button>
                   )}
-                  {sprint.status === 'completed' && (
+                  {!isViewer && sprint.status === 'completed' && (
                     <button
                       onClick={() => updateSprintStatus(sprint.id, 'planning')}
                       className="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-700"
@@ -263,7 +266,7 @@ export const BacklogView: React.FC = () => {
                         <div className="flex items-center gap-3 shrink-0">
                           <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 capitalize">{task.status.replace('_', ' ')}</span>
                           <span className="w-5 h-5 rounded-full bg-slate-800 text-[10px] flex items-center justify-center font-mono text-slate-300">{task.storyPoints}</span>
-                          {sprint.status !== 'completed' && (
+                          {!isViewer && sprint.status !== 'completed' && (
                             <button
                               onClick={(e) => { e.stopPropagation(); moveTaskToSprint(task.id, undefined); }}
                               className="text-[11px] text-slate-400 hover:text-rose-400 px-2 py-1 rounded hover:bg-slate-800"
@@ -324,7 +327,7 @@ export const BacklogView: React.FC = () => {
                   <span className="w-5 h-5 rounded-full bg-slate-800 text-[10px] flex items-center justify-center font-mono text-slate-300">
                     {task.storyPoints}
                   </span>
-                  {openSprints.length > 0 && (
+                  {!isViewer && openSprints.length > 0 && (
                     <select
                       value=""
                       onClick={(e) => e.stopPropagation()}
