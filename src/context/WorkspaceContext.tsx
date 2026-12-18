@@ -377,12 +377,22 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const updateSprintStatus = (sprintId: string, status: 'planning' | 'active' | 'completed') => {
+    // Only one active sprint per project: starting one completes the current one.
     const toComplete = status === 'active'
       ? sprints.filter(s => s.projectId === activeProject.id && s.id !== sprintId && s.status === 'active').map(s => s.id)
-      : [];
+      : status === 'completed' ? [sprintId] : [];
+    // Unfinished tasks of a completed sprint go back to the backlog.
+    const backToBacklog = tasks.filter(t => t.sprintId && toComplete.includes(t.sprintId) && t.status !== 'done').map(t => t.id);
     setSprints(prev => prev.map(s => (s.id === sprintId ? { ...s, status } : toComplete.includes(s.id) ? { ...s, status: 'completed' } : s)));
-    if (toComplete.length) save('Updating sprints', supabase.from('sprints').update({ status: 'completed' }).in('id', toComplete));
-    save('Updating sprint', supabase.from('sprints').update({ status }).eq('id', sprintId)).then(ok => ok && showToast(`Sprint is now ${status}`));
+    if (backToBacklog.length) {
+      setTasks(prev => prev.map(t => (backToBacklog.includes(t.id) ? { ...t, sprintId: undefined } : t)));
+      save('Moving unfinished tasks', supabase.from('tasks').update({ sprint_id: null }).in('id', backToBacklog));
+    }
+    const others = toComplete.filter(id => id !== sprintId);
+    if (others.length) save('Updating sprints', supabase.from('sprints').update({ status: 'completed' }).in('id', others));
+    const label = status === 'active' ? 'started' : status === 'completed' ? 'completed' : 'reopened';
+    save('Updating sprint', supabase.from('sprints').update({ status }).eq('id', sprintId)).then(ok => ok && showToast(
+      `Sprint ${label}` + (backToBacklog.length ? `; ${backToBacklog.length} unfinished task${backToBacklog.length > 1 ? 's' : ''} moved to the backlog` : '')));
   };
 
   // ---------- Tasks -------------------------------------------------------

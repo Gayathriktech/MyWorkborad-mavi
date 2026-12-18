@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useConfirm } from '../common/ConfirmDialog';
 import { DateTimePicker } from '../common/DateTimePicker';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { Task, Sprint } from '../../types';
@@ -50,6 +51,34 @@ export const BacklogView: React.FC = () => {
     setNewSprintName('');
     setNewSprintGoal('');
     setIsCreatingSprint(false);
+  };
+
+  const confirmDialog = useConfirm();
+  const unfinished = (sp: Sprint) => projectTasks.filter(t => t.sprintId === sp.id && t.status !== 'done').length;
+
+  const startSprint = async (sp: Sprint) => {
+    const current = projectSprints.find(x => x.status === 'active');
+    if (current) {
+      const n = unfinished(current);
+      const ok = await confirmDialog({
+        title: `Start ${sp.name}?`,
+        message: `Only one sprint can be active at a time, so "${current.name}" will be marked completed`
+          + (n ? ` and its ${n} unfinished task${n > 1 ? 's' : ''} will go back to the backlog.` : '.'),
+        confirmLabel: 'Start sprint',
+      });
+      if (!ok) return;
+    }
+    updateSprintStatus(sp.id, 'active');
+  };
+
+  const completeSprint = async (sp: Sprint) => {
+    const n = unfinished(sp);
+    const ok = await confirmDialog({
+      title: `Complete ${sp.name}?`,
+      message: n ? `${n} unfinished task${n > 1 ? 's' : ''} will go back to the backlog.` : 'All its tasks are done.',
+      confirmLabel: 'Complete sprint',
+    });
+    if (ok) updateSprintStatus(sp.id, 'completed');
   };
 
   const moveTaskToSprint = (taskId: string, targetSprintId?: string) => {
@@ -183,7 +212,7 @@ export const BacklogView: React.FC = () => {
                   </span>
                   {sprint.status === 'planning' && (
                     <button
-                      onClick={() => updateSprintStatus(sprint.id, 'active')}
+                      onClick={() => startSprint(sprint)}
                       className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 transition-colors"
                       title={activeSprint ? `Starting this completes ${activeSprint.name}` : 'Start this sprint'}
                     >
@@ -192,10 +221,19 @@ export const BacklogView: React.FC = () => {
                   )}
                   {sprint.status === 'active' && (
                     <button
-                      onClick={() => updateSprintStatus(sprint.id, 'completed')}
+                      onClick={() => completeSprint(sprint)}
                       className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-emerald-400 bg-emerald-950/40 border border-emerald-700/50 hover:bg-emerald-900/40 transition-colors"
                     >
                       <CheckCircle size={14} /> <span>Complete Sprint</span>
+                    </button>
+                  )}
+                  {sprint.status === 'completed' && (
+                    <button
+                      onClick={() => updateSprintStatus(sprint.id, 'planning')}
+                      className="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-700"
+                      title="Move this sprint back to Planned"
+                    >
+                      Reopen
                     </button>
                   )}
                 </div>
