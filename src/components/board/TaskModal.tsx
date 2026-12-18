@@ -27,6 +27,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
     activeTenant,
     tenantUsers,
     sprints,
+    activeProject,
     currentUser,
     createTask,
     updateTask,
@@ -74,7 +75,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
         priority,
         assigneeId,
         storyPoints: Number(storyPoints),
-        sprintId: sprintId || undefined,
+        sprintId, // '' = backlog (cleared in the database)
         dueDate,
         tags: parsedTags,
         clientRef: clientRef || undefined,
@@ -264,9 +265,11 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
                 className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
               >
                 <option value="">No Sprint (Backlog)</option>
-                {sprints.map(s => (
+                {sprints
+                  .filter(s => s.projectId === (task?.projectId || activeProject.id) && (s.status !== 'completed' || s.id === sprintId))
+                  .map(s => (
                   <option key={s.id} value={s.id}>
-                    {s.name} ({s.status})
+                    {s.name} ({s.status === 'planning' ? 'planned' : s.status})
                   </option>
                 ))}
               </select>

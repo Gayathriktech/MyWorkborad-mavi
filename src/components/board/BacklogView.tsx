@@ -35,8 +35,12 @@ export const BacklogView: React.FC = () => {
     new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]
   );
 
-  const activeSprintTasks = projectTasks.filter(t => t.sprintId === activeSprint?.id);
-  const backlogTasks = projectTasks.filter(t => !t.sprintId || t.sprintId === '');
+  const order = { active: 0, planning: 1, completed: 2 } as const;
+  const projectSprints = sprints
+    .filter(sp => sp.projectId === activeProject.id)
+    .sort((x, y) => order[x.status] - order[y.status] || x.startDate.localeCompare(y.startDate));
+  const openSprints = projectSprints.filter(sp => sp.status !== 'completed');
+  const backlogTasks = projectTasks.filter(t => !t.sprintId || !projectSprints.some(sp => sp.id === t.sprintId));
 
   const handleCreateSprint = (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,7 +52,7 @@ export const BacklogView: React.FC = () => {
   };
 
   const moveTaskToSprint = (taskId: string, targetSprintId?: string) => {
-    updateTask(taskId, { sprintId: targetSprintId });
+    updateTask(taskId, { sprintId: targetSprintId || '' }); // '' clears it in the database
   };
 
   return (
@@ -140,97 +144,104 @@ export const BacklogView: React.FC = () => {
         </div>
       )}
 
-      {/* Active Sprint Section */}
+      {/* Sprints (active first, then planned, then completed) */}
       <div className="space-y-4">
-        <div className="p-4 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-3">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold">
-                <Flame size={18} />
-              </div>
-              <div>
-                <div className="text-sm font-bold text-white flex items-center gap-2">
-                  <span>{activeSprint?.name || 'No Active Sprint'}</span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                    Active
-                  </span>
-                </div>
-                <div className="text-xs text-slate-400 mt-0.5">
-                  {activeSprint?.goal || 'Assign tasks from backlog below to start work.'}
-                </div>
-              </div>
-            </div>
-
-            {activeSprint && (
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-mono text-slate-400">
-                  {activeSprint.startDate} → {activeSprint.endDate}
-                </span>
-                <button
-                  onClick={() => updateSprintStatus(activeSprint.id, 'completed')}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-emerald-400 bg-emerald-950/40 border border-emerald-700/50 hover:bg-emerald-900/40 transition-colors"
-                >
-                  <CheckCircle size={14} />
-                  <span>Complete Sprint</span>
-                </button>
-              </div>
-            )}
+        {projectSprints.length === 0 && (
+          <div className="p-6 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-2xl">
+            No sprints yet for {activeProject.name}. Click <b>Create Sprint</b> to plan the first one (sprints are optional).
           </div>
-
-          {/* Active Sprint Tasks List */}
-          <div className="pt-2">
-            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center justify-between">
-              <span>Sprint Committed Tasks ({activeSprintTasks.length})</span>
-              <span className="font-mono">
-                {activeSprintTasks.reduce((s, t) => s + t.storyPoints, 0)} Story Points
-              </span>
-            </div>
-
-            <div className="space-y-2">
-              {activeSprintTasks.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
-                  No tasks currently in this sprint. Move tickets from the Backlog pool below!
-                </div>
-              ) : (
-                activeSprintTasks.map(task => (
-                  <div
-                    key={task.id}
-                    onClick={() => setSelectedTask(task)}
-                    className="p-3 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-4 cursor-pointer transition-colors"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="text-xs font-mono font-bold text-indigo-400">
-                        {task.key}
-                      </span>
-                      <span className="text-xs font-medium text-slate-200 truncate">
-                        {task.title}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 capitalize">
-                        {task.status.replace('_', ' ')}
-                      </span>
-                      <span className="w-5 h-5 rounded-full bg-slate-800 text-[10px] flex items-center justify-center font-mono text-slate-300">
-                        {task.storyPoints}
-                      </span>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          moveTaskToSprint(task.id, undefined);
-                        }}
-                        className="text-[11px] text-slate-400 hover:text-rose-400 px-2 py-1 rounded hover:bg-slate-800"
-                        title="Send back to Backlog"
-                      >
-                        Remove
-                      </button>
-                    </div>
+        )}
+        {projectSprints.map(sprint => {
+          const tasksIn = projectTasks.filter(t => t.sprintId === sprint.id);
+          const points = tasksIn.reduce((s, t) => s + t.storyPoints, 0);
+          const done = tasksIn.filter(t => t.status === 'done').length;
+          const badge =
+            sprint.status === 'active' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+            : sprint.status === 'planning' ? 'bg-blue-500/20 text-blue-300 border-blue-500/30'
+            : 'bg-slate-700/40 text-slate-400 border-slate-600';
+          return (
+            <div key={sprint.id} className={`p-4 rounded-2xl border space-y-3 ${sprint.status === 'completed' ? 'bg-slate-900/40 border-slate-800/60 opacity-80' : 'bg-slate-900/80 border-slate-800'}`}>
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center">
+                    {sprint.status === 'completed' ? <CheckCircle size={18} /> : <Flame size={18} />}
                   </div>
-                ))
-              )}
+                  <div>
+                    <div className="text-sm font-bold text-white flex items-center gap-2">
+                      <span>{sprint.name}</span>
+                      <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full border capitalize ${badge}`}>
+                        {sprint.status === 'planning' ? 'Planned' : sprint.status}
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-400 mt-0.5">{sprint.goal || 'No goal written'}</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-mono text-slate-400 flex items-center gap-1">
+                    <Calendar size={12} /> {sprint.startDate} → {sprint.endDate}
+                  </span>
+                  {sprint.status === 'planning' && (
+                    <button
+                      onClick={() => updateSprintStatus(sprint.id, 'active')}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 transition-colors"
+                      title={activeSprint ? `Starting this completes ${activeSprint.name}` : 'Start this sprint'}
+                    >
+                      <Play size={14} /> <span>Start Sprint</span>
+                    </button>
+                  )}
+                  {sprint.status === 'active' && (
+                    <button
+                      onClick={() => updateSprintStatus(sprint.id, 'completed')}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-emerald-400 bg-emerald-950/40 border border-emerald-700/50 hover:bg-emerald-900/40 transition-colors"
+                    >
+                      <CheckCircle size={14} /> <span>Complete Sprint</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="pt-1">
+                <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center justify-between">
+                  <span>Tasks ({tasksIn.length}) · {done} done</span>
+                  <span className="font-mono">{points} story points</span>
+                </div>
+                <div className="space-y-2">
+                  {tasksIn.length === 0 ? (
+                    <div className="p-4 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
+                      No tasks yet. Use <b>Move to sprint</b> in the Backlog below, or pick this sprint when creating a task.
+                    </div>
+                  ) : (
+                    tasksIn.map(task => (
+                      <div
+                        key={task.id}
+                        onClick={() => setSelectedTask(task)}
+                        className="p-3 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-4 cursor-pointer transition-colors"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="text-xs font-mono font-bold text-indigo-400">{task.key}</span>
+                          <span className="text-xs font-medium text-slate-200 truncate">{task.title}</span>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 capitalize">{task.status.replace('_', ' ')}</span>
+                          <span className="w-5 h-5 rounded-full bg-slate-800 text-[10px] flex items-center justify-center font-mono text-slate-300">{task.storyPoints}</span>
+                          {sprint.status !== 'completed' && (
+                            <button
+                              onClick={(e) => { e.stopPropagation(); moveTaskToSprint(task.id, undefined); }}
+                              className="text-[11px] text-slate-400 hover:text-rose-400 px-2 py-1 rounded hover:bg-slate-800"
+                              title="Send back to Backlog"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
+          );
+        })}
       </div>
 
       {/* Backlog Section */}
@@ -274,17 +285,16 @@ export const BacklogView: React.FC = () => {
                   <span className="w-5 h-5 rounded-full bg-slate-800 text-[10px] flex items-center justify-center font-mono text-slate-300">
                     {task.storyPoints}
                   </span>
-                  {activeSprint && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        moveTaskToSprint(task.id, activeSprint.id);
-                      }}
-                      className="flex items-center gap-1 text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 bg-cyan-950/40 hover:bg-cyan-900/40 px-2.5 py-1 rounded-lg border border-cyan-800/40 transition-colors"
+                  {openSprints.length > 0 && (
+                    <select
+                      value=""
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => { if (e.target.value) moveTaskToSprint(task.id, e.target.value); }}
+                      className="text-[11px] font-semibold text-cyan-300 bg-cyan-950/40 border border-cyan-800/40 rounded-lg px-2 py-1"
                     >
-                      <span>Move to Sprint</span>
-                      <ArrowRight size={12} />
-                    </button>
+                      <option value="">Move to sprint…</option>
+                      {openSprints.map(sp => <option key={sp.id} value={sp.id}>{sp.name}</option>)}
+                    </select>
                   )}
                 </div>
               </div>
