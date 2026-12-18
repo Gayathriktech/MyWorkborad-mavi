@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { supabase, isSupabaseConfigured, linkError } from '../../lib/supabase';
-import { Lock, Mail, ArrowRight, KeyRound, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Lock, Mail, ArrowRight, KeyRound, CheckCircle2, AlertCircle, Eye, EyeOff } from 'lucide-react';
 
 const Shell: React.FC<{ title: string; subtitle: string; children: React.ReactNode }> = ({ title, subtitle, children }) => (
   <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center px-4 relative overflow-hidden">
@@ -29,6 +29,38 @@ const Shell: React.FC<{ title: string; subtitle: string; children: React.ReactNo
 
 const inputCls =
   'w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-950/70 border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500';
+
+// Password box with an eye button to show or hide what was typed.
+const PasswordField: React.FC<{
+  value: string; onChange: (v: string) => void; placeholder: string;
+  autoComplete: string; icon: 'lock' | 'key';
+}> = ({ value, onChange, placeholder, autoComplete, icon }) => {
+  const [show, setShow] = useState(false);
+  const Icon = icon === 'lock' ? Lock : KeyRound;
+  return (
+    <div className="relative">
+      <Icon size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+      <input
+        type={show ? 'text' : 'password'}
+        required
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        placeholder={placeholder}
+        className={`${inputCls} pr-10`}
+        autoComplete={autoComplete}
+      />
+      <button
+        type="button"
+        onClick={() => setShow(v => !v)}
+        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-white"
+        aria-label={show ? 'Hide password' : 'Show password'}
+        title={show ? 'Hide password' : 'Show password'}
+      >
+        {show ? <EyeOff size={16} /> : <Eye size={16} />}
+      </button>
+    </div>
+  );
+};
 
 const Notice: React.FC<{ kind: 'error' | 'ok'; text: string }> = ({ kind, text }) => (
   <div className={`flex items-start gap-2 text-xs rounded-xl px-3 py-2 ${kind === 'error' ? 'bg-red-950/40 text-red-300 border border-red-900/60' : 'bg-emerald-950/40 text-emerald-300 border border-emerald-900/60'}`}>
@@ -98,10 +130,7 @@ export const LoginPage: React.FC = () => {
           <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
           <input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@school.edu" className={inputCls} autoComplete="email" />
         </div>
-        <div className="relative">
-          <Lock size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-          <input type="password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="Password" className={inputCls} autoComplete="current-password" />
-        </div>
+        <PasswordField value={password} onChange={setPassword} placeholder="Password" autoComplete="current-password" icon="lock" />
         {error && <Notice kind="error" text={error} />}
         <button disabled={busy} className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-sm font-semibold text-white transition-colors">
           {busy ? 'Signing in…' : <>Sign in <ArrowRight size={15} /></>}
@@ -140,14 +169,8 @@ export const SetPasswordPage: React.FC<{ onDone: () => void }> = ({ onDone }) =>
   return (
     <Shell title="Choose your password" subtitle="You'll use this with your email to sign in from now on.">
       <form onSubmit={submit} className="space-y-3">
-        <div className="relative">
-          <KeyRound size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-          <input type="password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="New password (8+ characters)" className={inputCls} autoComplete="new-password" />
-        </div>
-        <div className="relative">
-          <KeyRound size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-          <input type="password" required value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="Repeat password" className={inputCls} autoComplete="new-password" />
-        </div>
+        <PasswordField value={password} onChange={setPassword} placeholder="New password (8+ characters)" autoComplete="new-password" icon="key" />
+        <PasswordField value={confirm} onChange={setConfirm} placeholder="Repeat password" autoComplete="new-password" icon="key" />
         {error && <Notice kind="error" text={error} />}
         <button disabled={busy} className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-sm font-semibold text-white transition-colors">
           {busy ? 'Saving…' : 'Save password and continue'}
