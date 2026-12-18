@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { BrandLogo } from '../common/BrandLogo';
-import { TaskModal } from '../board/TaskModal';
 import { 
   Palette, 
   Upload, 
@@ -18,8 +17,7 @@ import {
 } from 'lucide-react';
 
 export const BrandCustomizer: React.FC = () => {
-  const { activeTenant, updateTenantBrand, showToast, setActiveView } = useWorkspace();
-  const [creatingTask, setCreatingTask] = useState(false);
+  const { activeTenant, updateTenantBrand, showToast } = useWorkspace();
 
   const [name, setName] = useState(activeTenant.name);
   const [domain, setDomain] = useState(activeTenant.domain);
@@ -77,18 +75,6 @@ export const BrandCustomizer: React.FC = () => {
     });
   };
 
-  // Mock temporary preview tenant object
-  const previewTenant = {
-    ...activeTenant,
-    name: name || 'Your Brand',
-    domain: domain || 'company.com',
-    ticketPrefix: ticketPrefix || 'TC',
-    slogan,
-    primaryColor,
-    accentColor,
-    logoPreset: logoPreset as any,
-    logoUrl,
-  };
 
   return (
     <div className="flex-1 overflow-y-auto p-6 space-y-8 bg-slate-950">
@@ -106,10 +92,10 @@ export const BrandCustomizer: React.FC = () => {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <div className="max-w-3xl">
         
         {/* Left Form: Theme & Logo Editor */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className="space-y-6">
           <form onSubmit={handleSave} className="space-y-6">
             
             {/* Quick Industry Presets */}
@@ -355,97 +341,15 @@ export const BrandCustomizer: React.FC = () => {
                   background: `linear-gradient(135deg, ${primaryColor}, ${accentColor})`,
                 }}
               >
-                Apply Company Branding Live
+                Save branding
               </button>
             </div>
           </form>
         </div>
 
-        {/* Right Preview Column: Live Mock Preview */}
-        <div className="lg:col-span-5 space-y-4">
-          <div className="sticky top-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                <Eye size={14} className="text-cyan-400" />
-                Preview
-              </span>
-              <span className="text-[10px] text-slate-400">How your name, logo and colours will look</span>
-            </div>
-
-            {/* Mock Header Preview */}
-            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl space-y-4">
-              <div className="pb-3 border-b border-slate-800 flex items-center justify-between">
-                <BrandLogo tenant={previewTenant} size="sm" />
-                <button
-                  type="button"
-                  onClick={() => setCreatingTask(true)}
-                  className="px-3 py-1 rounded-lg text-xs font-semibold text-white shadow-sm hover:opacity-90"
-                  style={{ backgroundColor: primaryColor }}
-                  title="Create a new task"
-                >
-                  + New Task
-                </button>
-              </div>
-
-              {/* Sample task card */}
-              <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span 
-                    className="text-[10px] font-mono font-bold px-2 py-0.5 rounded border"
-                    style={{
-                      borderColor: `${primaryColor}55`,
-                      color: primaryColor,
-                      backgroundColor: `${primaryColor}15`,
-                    }}
-                  >
-                    {previewTenant.ticketPrefix}-101
-                  </span>
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono">
-                    HIGH
-                  </span>
-                </div>
-
-                <div className="text-xs font-bold text-white">
-                  Sprint Milestone for {previewTenant.name}
-                </div>
-
-                <div className="text-[11px] text-slate-400">
-                  {previewTenant.slogan}
-                </div>
-
-                <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
-                  <span className="font-mono">5 pts</span>
-                  <span className="text-cyan-400">@{previewTenant.domain}</span>
-                </div>
-              </div>
-
-              {/* Mock Meeting Note Card */}
-              <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                <div className="text-[10px] font-mono text-slate-400 flex items-center justify-between">
-                  <span>Client Interaction</span>
-                  <span>45 min</span>
-                </div>
-                <div className="text-xs font-semibold text-white">
-                  Executive Steering Committee
-                </div>
-                <button
-                  type="button"
-                  onClick={() => { setActiveView('notes'); showToast('Open a meeting and use Convert to Task on one of its action items'); }}
-                  className="w-full py-1.5 rounded-lg text-xs font-semibold text-white text-center hover:opacity-90"
-                  style={{ background: `linear-gradient(135deg, ${primaryColor}, ${accentColor})` }}
-                  title="Go to Meetings & Notes to turn action items into tasks"
-                >
-                  Convert to Task
-                </button>
-              </div>
-            </div>
-
-          </div>
-        </div>
 
       </div>
 
-      {creatingTask && <TaskModal task={null} onClose={() => setCreatingTask(false)} />}
     </div>
   );
 };
