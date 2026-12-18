@@ -92,7 +92,7 @@ export const BrandCustomizer: React.FC = () => {
         </p>
       </div>
 
-      <div className="max-w-3xl">
+      <div className="w-full">
         
         {/* Left Form: Theme & Logo Editor */}
         <div className="space-y-6">
