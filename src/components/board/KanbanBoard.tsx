@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { Task, TaskStatus } from '../../types';
 import { TaskCard } from './TaskCard';
@@ -13,7 +13,9 @@ import {
   CheckCircle2, 
   AlertOctagon, 
   Clock,
-  Sparkles
+  Sparkles,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 
 export const KanbanBoard: React.FC = () => {
@@ -24,6 +26,7 @@ export const KanbanBoard: React.FC = () => {
     tenantUsers, 
     currentUser,
     moveTaskStatus, 
+    isViewer,
     filters, 
     setFilters, 
     resetFilters 
@@ -45,6 +48,7 @@ export const KanbanBoard: React.FC = () => {
     { id: 'done', title: 'Done', color: 'border-emerald-500/30 text-emerald-400', dotColor: 'bg-emerald-400' },
     { id: 'blocked', title: 'Blocked', color: 'border-rose-500/30 text-rose-400', dotColor: 'bg-rose-500' },
   ];
+  const visibleColumns = isViewer ? columns.filter(c => c.id !== 'blocked') : columns;
 
   // Filter tasks
   const filteredTasks = useMemo(() => {
@@ -95,6 +99,7 @@ export const KanbanBoard: React.FC = () => {
   };
 
   const handleDrop = (e: React.DragEvent, targetStatus: TaskStatus) => {
+    if (isViewer && targetStatus === 'blocked') return;
     e.preventDefault();
     const taskId = e.dataTransfer.getData('text/plain') || draggingTaskId;
     if (taskId) {
@@ -105,6 +110,38 @@ export const KanbanBoard: React.FC = () => {
   };
 
   const hasActiveFilters = filters.search || filters.priority || filters.assigneeId || filters.tag;
+
+  // Previous / Next arrows for columns that don't fit on screen
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [canLeft, setCanLeft] = useState(false);
+  const [canRight, setCanRight] = useState(false);
+  const updateArrows = useCallback(() => {
+    const el = boardRef.current;
+    if (!el) return;
+    setCanLeft(el.scrollLeft > 8);
+    setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 8);
+  }, []);
+  useEffect(() => {
+    updateArrows();
+    window.addEventListener('resize', updateArrows);
+    return () => window.removeEventListener('resize', updateArrows);
+  }, [updateArrows, filteredTasks.length]);
+  useEffect(() => {
+    const el = boardRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => updateArrows());
+    Array.from(el.children).forEach(c => ro.observe(c));
+    return () => ro.disconnect();
+  }, [updateArrows, filteredTasks]);
+  // When the search or filters change, jump back to the first column so results are in view.
+  useEffect(() => {
+    boardRef.current?.scrollTo({ left: 0 });
+    updateArrows();
+  }, [filters.search, filters.priority, filters.assigneeId, filters.tag, updateArrows]);
+  const scrollBoard = (dir: 1 | -1) => {
+    const el = boardRef.current;
+    if (el) el.scrollBy({ left: dir * Math.max(320, el.clientWidth * 0.8), behavior: 'smooth' });
+  };
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-slate-950">
@@ -183,9 +220,36 @@ export const KanbanBoard: React.FC = () => {
         </div>
       </div>
 
-      {/* Kanban Columns Grid (horizontal scrollable) */}
-      <div className="flex-1 overflow-x-auto p-4 sm:p-6 flex gap-4 items-start select-none">
-        {columns.map(col => {
+      {/* Kanban Columns Grid (horizontal scrollable) with Previous / Next arrows */}
+      <div className="flex-1 relative min-h-0 flex flex-col">
+      {(canLeft || canRight) && (
+        <div className="absolute bottom-4 right-6 z-20 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => scrollBoard(-1)}
+            disabled={!canLeft}
+            className="flex items-center gap-1 pl-2 pr-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            title="Previous columns"
+          >
+            <ChevronLeft size={16} />
+            <span>Previous</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => scrollBoard(1)}
+            disabled={!canRight}
+            className="flex items-center gap-1 pl-3.5 pr-2 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
+            title="Next columns (Done, Blocked)"
+          >
+            <span>Next</span>
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      )}
+      <div ref={boardRef} onScroll={updateArrows} className="flex-1 overflow-x-auto scroll-smooth p-4 sm:p-6 pb-20 flex gap-4 items-start select-none">
+        {(hasActiveFilters && filteredTasks.length > 0
+          ? visibleColumns.filter(c => filteredTasks.some(t => t.status === c.id))
+          : visibleColumns).map(col => {
           const colTasks = filteredTasks.filter(t => t.status === col.id);
           const colPoints = colTasks.reduce((sum, t) => sum + t.storyPoints, 0);
           const isDragOver = dragOverColumn === col.id;
@@ -196,7 +260,7 @@ export const KanbanBoard: React.FC = () => {
               onDragOver={(e) => handleDragOver(e, col.id)}
               onDragLeave={() => setDragOverColumn(null)}
               onDrop={(e) => handleDrop(e, col.id)}
-              className={`w-72 sm:w-80 shrink-0 bg-slate-900/60 border rounded-2xl flex flex-col max-h-full transition-all duration-200 ${
+              className={`flex-1 min-w-[230px] max-w-[420px] bg-slate-900/60 border rounded-2xl flex flex-col max-h-full transition-all duration-200 ${
                 isDragOver 
                   ? 'border-cyan-400 ring-2 ring-cyan-500/20 bg-slate-850' 
                   : 'border-slate-800/80'
@@ -218,6 +282,7 @@ export const KanbanBoard: React.FC = () => {
                   <span className="text-[10px] font-mono text-slate-500 mr-1" title="Story Points">
                     {colPoints} pts
                   </span>
+                  {!isViewer && (
                   <button
                     onClick={() => {
                       setCreateColumnStatus(col.id);
@@ -228,6 +293,7 @@ export const KanbanBoard: React.FC = () => {
                   >
                     <Plus size={14} />
                   </button>
+                  )}
                 </div>
               </div>
 
@@ -236,7 +302,7 @@ export const KanbanBoard: React.FC = () => {
                 {colTasks.length === 0 ? (
                   <div className="h-28 border border-dashed border-slate-800/80 rounded-xl flex flex-col items-center justify-center text-slate-600 text-xs gap-1">
                     <span>No tasks</span>
-                    <button
+                    {!isViewer && <button
                       onClick={() => {
                         setCreateColumnStatus(col.id);
                         setIsCreatingTask(true);
@@ -244,15 +310,15 @@ export const KanbanBoard: React.FC = () => {
                       className="text-indigo-400 hover:text-indigo-300 text-[11px] font-medium"
                     >
                       + Add Card
-                    </button>
+                    </button>}
                   </div>
                 ) : (
                   colTasks.map(task => (
                     <div
                       key={task.id}
-                      draggable
+                      draggable={!isViewer || task.assigneeId === currentUser?.id}
                       onDragStart={(e) => handleDragStart(e, task.id)}
-                      className="cursor-grab active:cursor-grabbing"
+                      className={!isViewer || task.assigneeId === currentUser?.id ? 'cursor-grab active:cursor-grabbing' : ''}
                     >
                       <TaskCard
                         task={task}
@@ -264,7 +330,7 @@ export const KanbanBoard: React.FC = () => {
               </div>
 
               {/* Bottom Quick Add Button */}
-              <div className="p-2 border-t border-slate-800/60">
+              {!isViewer && <div className="p-2 border-t border-slate-800/60">
                 <button
                   onClick={() => {
                     setCreateColumnStatus(col.id);
@@ -275,10 +341,11 @@ export const KanbanBoard: React.FC = () => {
                   <Plus size={13} />
                   <span>Add Task</span>
                 </button>
-              </div>
+              </div>}
             </div>
           );
         })}
+      </div>
       </div>
 
       {/* Task Detail / Edit Modal */}

@@ -8,10 +8,8 @@ import {
   FileText, 
   Users, 
   Palette, 
-  Package, 
   Flame, 
   Download, 
-  HardDrive,
   CalendarCheck
 } from 'lucide-react';
 
@@ -20,20 +18,21 @@ export const Sidebar: React.FC = () => {
     activeView, 
     setActiveView, 
     activeTenant, 
-    tenantTasks, 
+    tenantTasks,
+    activeProject,
     tenantMeetingNotes, 
     activeSprint,
-    exportDatabaseJSON
+    exportDatabaseJSON,
+    isAdmin,
   } = useWorkspace();
 
   const navItems: { id: ActiveView; label: string; icon: React.FC<{ size?: number; className?: string }>; count?: number }[] = [
-    { id: 'board', label: 'Kanban Board', icon: Kanban, count: tenantTasks.length },
+    { id: 'board', label: 'Kanban Board', icon: Kanban, count: tenantTasks.filter(t => t.projectId === activeProject.id).length },
     { id: 'backlog', label: 'Backlog & Sprints', icon: ListTodo },
     { id: 'table', label: 'Table / List', icon: Table },
-    { id: 'notes', label: 'Meeting Minutes', icon: FileText, count: tenantMeetingNotes.length },
-    { id: 'team', label: 'Team & Workload', icon: Users },
-    { id: 'brand', label: 'Brand & Logo', icon: Palette },
-    { id: 'deployment', label: 'Package & Deploy', icon: Package },
+    { id: 'notes', label: 'Meetings & Notes', icon: FileText, count: tenantMeetingNotes.length },
+    { id: 'team', label: isAdmin ? 'Team & Access' : 'Team', icon: Users },
+    ...(isAdmin ? [{ id: 'brand' as ActiveView, label: 'Brand & Logo', icon: Palette }] : []),
   ];
 
   // Calculate active sprint progress
@@ -134,33 +133,22 @@ export const Sidebar: React.FC = () => {
         )}
       </div>
 
-      {/* Bottom Information & Private Intranet Package Info */}
+      {/* Bottom: backup & footer */}
       <div className="p-4 border-t border-slate-800/80 space-y-3 bg-slate-950/40">
-        <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1.5">
-          <div className="flex items-center justify-between text-[11px] text-slate-300 font-semibold">
-            <span className="flex items-center gap-1.5">
-              <HardDrive size={13} className="text-indigo-400" />
-              Private Local Server
-            </span>
-            <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-mono">
-              Ready
-            </span>
-          </div>
-          <p className="text-[10px] text-slate-400 leading-tight">
-            Works offline on local company networks without external cloud dependency.
-          </p>
+        {isAdmin && (
           <button
             onClick={exportDatabaseJSON}
-            className="w-full mt-2 flex items-center justify-center gap-1.5 py-1 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium border border-slate-700 transition-colors"
+            className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium border border-slate-700 transition-colors"
+            title="Download a copy of all your organization's data"
           >
             <Download size={12} />
-            <span>Download Local JSON Backup</span>
+            <span>Download backup</span>
           </button>
-        </div>
+        )}
 
         <div className="text-[10px] text-slate-500 flex items-center justify-between px-1">
           <span>{activeTenant.domain}</span>
-          <span className="font-mono">v2.4.0</span>
+          <span>My Workboard by MaVi</span>
         </div>
       </div>
     </aside>

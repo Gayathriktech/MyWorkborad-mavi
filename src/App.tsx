@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { ConfirmProvider } from './components/common/ConfirmDialog';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
-import { DomainLoginPage } from './components/auth/DomainLoginPage';
+import { LoginPage, SetPasswordPage, StatusScreen } from './components/auth/LoginPage';
+import { supabase, arrivedToSetPassword } from './lib/supabase';
 import { Header } from './components/layout/Header';
 import { Sidebar } from './components/layout/Sidebar';
 import { KanbanBoard } from './components/board/KanbanBoard';
@@ -9,18 +11,41 @@ import { TableView } from './components/board/TableView';
 import { MeetingMinutesHub } from './components/notes/MeetingMinutesHub';
 import { TeamManagement } from './components/team/TeamManagement';
 import { BrandCustomizer } from './components/brand/BrandCustomizer';
-import { DeploymentPackageHub } from './components/deployment/DeploymentPackageHub';
 import { TaskModal } from './components/board/TaskModal';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 
 const MainWorkspaceContent: React.FC = () => {
-  const { currentUser, activeView, toastMessage } = useWorkspace();
+  const { session, loading, noAccess, accessError, setActiveView, currentUser, activeView, toastMessage, signOut, isAdmin } = useWorkspace();
   const [isCreatingTaskFromHeader, setIsCreatingTaskFromHeader] = useState(false);
-  const [isCreatingMeetingFromHeader, setIsCreatingMeetingFromHeader] = useState(false);
+  const [meetingRequest, setMeetingRequest] = useState(0); // bumps each time the header's Meeting button is clicked
+  const [needsPassword, setNeedsPassword] = useState(arrivedToSetPassword);
 
-  // If user is not logged into any company domain, render the Domain Login Page
-  if (!currentUser) {
-    return <DomainLoginPage />;
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange(event => {
+      if (event === 'PASSWORD_RECOVERY') setNeedsPassword(true);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-sm text-slate-400">
+        Loading your workspace…
+      </div>
+    );
+  }
+  if (!session) return <LoginPage />;
+  if (needsPassword) return <SetPasswordPage onDone={() => setNeedsPassword(false)} />;
+  if (noAccess || !currentUser) {
+    return (
+      <StatusScreen
+        title="No access yet"
+        text={accessError
+          ? `Could not load your account: ${accessError}`
+          : "This email isn't part of any organization on My Workboard. Ask your admin to invite you."}
+        onSignOut={signOut}
+      />
+    );
   }
 
   return (
@@ -28,7 +53,7 @@ const MainWorkspaceContent: React.FC = () => {
       {/* Top Header */}
       <Header
         onOpenCreateTask={() => setIsCreatingTaskFromHeader(true)}
-        onOpenCreateMeeting={() => setIsCreatingMeetingFromHeader(true)}
+        onOpenCreateMeeting={() => { setActiveView('notes'); setMeetingRequest(n => n + 1); }}
       />
 
       {/* Main Container */}
@@ -42,11 +67,10 @@ const MainWorkspaceContent: React.FC = () => {
           {activeView === 'backlog' && <BacklogView />}
           {activeView === 'table' && <TableView />}
           {activeView === 'notes' && (
-            <MeetingMinutesHub initialOpenCreate={isCreatingMeetingFromHeader} />
+            <MeetingMinutesHub openCreateRequest={meetingRequest} />
           )}
           {activeView === 'team' && <TeamManagement />}
-          {activeView === 'brand' && <BrandCustomizer />}
-          {activeView === 'deployment' && <DeploymentPackageHub />}
+          {activeView === 'brand' && isAdmin && <BrandCustomizer />}
         </main>
       </div>
 
@@ -73,7 +97,9 @@ const MainWorkspaceContent: React.FC = () => {
 export default function App() {
   return (
     <WorkspaceProvider>
+      <ConfirmProvider>
       <MainWorkspaceContent />
+      </ConfirmProvider>
     </WorkspaceProvider>
   );
 }

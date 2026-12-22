@@ -32,9 +32,9 @@ export const BrandCustomizer: React.FC = () => {
   // Pre-configured brand palettes for easy 1-click styling
   const palettePresets = [
     { name: 'Tech Indigo & Cyan', primary: '#4f46e5', accent: '#06b6d4', industry: 'software', preset: 'tech' },
-    { name: 'Stanford Cardinal & Gold', primary: '#b91c1c', accent: '#f59e0b', industry: 'college', preset: 'academic' },
-    { name: 'Oakridge Emerald & Amber', primary: '#059669', accent: '#d97706', industry: 'school', preset: 'school' },
-    { name: 'Apex Logistics Slate & Orange', primary: '#ea580c', accent: '#3b82f6', industry: 'enterprise', preset: 'logistics' },
+    { name: 'Cardinal & Gold', primary: '#b91c1c', accent: '#f59e0b', industry: 'college', preset: 'academic' },
+    { name: 'Emerald & Amber', primary: '#059669', accent: '#d97706', industry: 'school', preset: 'school' },
+    { name: 'Orange & Cobalt', primary: '#ea580c', accent: '#3b82f6', industry: 'enterprise', preset: 'logistics' },
     { name: 'Deep Cyber Violet', primary: '#7c3aed', accent: '#ec4899', industry: 'software', preset: 'tech' },
     { name: 'Executive Navy & Sky', primary: '#1e40af', accent: '#38bdf8', industry: 'enterprise', preset: 'tech' },
   ];
@@ -75,18 +75,6 @@ export const BrandCustomizer: React.FC = () => {
     });
   };
 
-  // Mock temporary preview tenant object
-  const previewTenant = {
-    ...activeTenant,
-    name: name || 'Your Brand',
-    domain: domain || 'company.com',
-    ticketPrefix: ticketPrefix || 'TC',
-    slogan,
-    primaryColor,
-    accentColor,
-    logoPreset: logoPreset as any,
-    logoUrl,
-  };
 
   return (
     <div className="flex-1 overflow-y-auto p-6 space-y-8 bg-slate-950">
@@ -96,21 +84,18 @@ export const BrandCustomizer: React.FC = () => {
         <div className="flex items-center gap-2 mb-1">
           <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
             <Palette size={22} className="text-cyan-400" />
-            White-Label Brand & Theme Studio
+            Brand & Logo
           </h2>
-          <span className="text-xs px-2 py-0.5 rounded-md bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 font-mono">
-            Real-time CSS Engine
-          </span>
         </div>
         <p className="text-xs text-slate-400">
-          Apply your unique identity, logo, and color palette across all Jira cards, login portals, and meeting minutes.
+          Apply your unique identity, logo, and color palette across task cards and meeting notes.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <div className="w-full">
         
         {/* Left Form: Theme & Logo Editor */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className="space-y-6">
           <form onSubmit={handleSave} className="space-y-6">
             
             {/* Quick Industry Presets */}
@@ -177,7 +162,7 @@ export const BrandCustomizer: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Jira Ticket Prefix (e.g. TC, STAN)
+                    Task ID prefix (e.g. PT, SCH)
                   </label>
                   <input
                     type="text"
@@ -356,100 +341,12 @@ export const BrandCustomizer: React.FC = () => {
                   background: `linear-gradient(135deg, ${primaryColor}, ${accentColor})`,
                 }}
               >
-                Apply Company Branding Live
+                Save branding
               </button>
             </div>
           </form>
         </div>
 
-        {/* Right Preview Column: Live Mock Preview */}
-        <div className="lg:col-span-5 space-y-4">
-          <div className="sticky top-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                <Eye size={14} className="text-cyan-400" />
-                Live Brand Rendering Preview
-              </span>
-              <span className="text-[10px] text-slate-400 font-mono">Real-time</span>
-            </div>
-
-            {/* Mock Header Preview */}
-            <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl space-y-4">
-              <div className="pb-3 border-b border-slate-800 flex items-center justify-between">
-                <BrandLogo tenant={previewTenant} size="sm" />
-                <button
-                  type="button"
-                  className="px-3 py-1 rounded-lg text-xs font-semibold text-white shadow-sm"
-                  style={{
-                    backgroundColor: primaryColor,
-                  }}
-                >
-                  + New Task
-                </button>
-              </div>
-
-              {/* Mock Jira Ticket Card */}
-              <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span 
-                    className="text-[10px] font-mono font-bold px-2 py-0.5 rounded border"
-                    style={{
-                      borderColor: `${primaryColor}55`,
-                      color: primaryColor,
-                      backgroundColor: `${primaryColor}15`,
-                    }}
-                  >
-                    {previewTenant.ticketPrefix}-101
-                  </span>
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono">
-                    HIGH
-                  </span>
-                </div>
-
-                <div className="text-xs font-bold text-white">
-                  Sprint Milestone for {previewTenant.name}
-                </div>
-
-                <div className="text-[11px] text-slate-400">
-                  {previewTenant.slogan}
-                </div>
-
-                <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
-                  <span className="font-mono">5 pts</span>
-                  <span className="text-cyan-400">@{previewTenant.domain}</span>
-                </div>
-              </div>
-
-              {/* Mock Meeting Note Card */}
-              <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                <div className="text-[10px] font-mono text-slate-400 flex items-center justify-between">
-                  <span>Client Interaction</span>
-                  <span>45 min</span>
-                </div>
-                <div className="text-xs font-semibold text-white">
-                  Executive Steering Committee
-                </div>
-                <button
-                  type="button"
-                  className="w-full py-1.5 rounded-lg text-xs font-semibold text-white"
-                  style={{
-                    background: `linear-gradient(135deg, ${primaryColor}, ${accentColor})`,
-                  }}
-                >
-                  Convert to Jira Task
-                </button>
-              </div>
-            </div>
-
-            {/* Notice for Sales */}
-            <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-xs text-slate-400 space-y-1">
-              <span className="text-white font-semibold">White-Label Sales Benefit</span>
-              <p className="leading-relaxed">
-                When selling to schools, colleges, or IT/Non-IT companies, each customer gets their custom corporate logo, subdomain, and signature colors automatically injected on login.
-              </p>
-            </div>
-          </div>
-        </div>
 
       </div>
 

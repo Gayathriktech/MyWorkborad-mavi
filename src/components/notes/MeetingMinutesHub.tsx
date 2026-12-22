@@ -1,4 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Linkify, firstUrl } from '../common/Linkify';
+import { DateTimePicker } from '../common/DateTimePicker';
+import { useConfirm } from '../common/ConfirmDialog';
+import { formatMeetingDate, isoToLocalInput } from '../../lib/mappers';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { MeetingNote, MeetingType, ActionItem } from '../../types';
 import { 
@@ -15,15 +19,17 @@ import {
   Printer, 
   Tag, 
   Trash2,
+  Pencil,
+  Video,
   ExternalLink,
   Search
 } from 'lucide-react';
 
 interface MeetingMinutesHubProps {
-  initialOpenCreate?: boolean;
+  openCreateRequest?: number;
 }
 
-export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ initialOpenCreate = false }) => {
+export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ openCreateRequest = 0 }) => {
   const { 
     tenantMeetingNotes, 
     activeProject, 
@@ -34,6 +40,8 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ initialOpe
     deleteMeetingNote,
     convertActionItemToTask,
     currentUser,
+    isAdmin,
+    isViewer,
     activeSprint,
     showToast
   } = useWorkspace();
@@ -41,7 +49,18 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ initialOpe
   const [selectedNote, setSelectedNote] = useState<MeetingNote | null>(
     tenantMeetingNotes[0] || null
   );
-  const [isCreating, setIsCreating] = useState(initialOpenCreate);
+  const confirmDialog = useConfirm();
+  const [editingId, setEditingId] = useState<string | null>(null);
+  useEffect(() => {
+    // Show the newest saved version of the selected meeting (after edits or live updates).
+    if (!selectedNote) return;
+    const fresh = tenantMeetingNotes.find(n => n.id === selectedNote.id);
+    if (fresh && fresh !== selectedNote) setSelectedNote(fresh);
+  }, [tenantMeetingNotes]);
+  const [isCreating, setIsCreating] = useState(openCreateRequest > 0);
+  useEffect(() => {
+    if (openCreateRequest > 0) startCreate();
+  }, [openCreateRequest]);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState<string>('all');
 
@@ -49,20 +68,52 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ initialOpe
   const [title, setTitle] = useState('');
   const [clientName, setClientName] = useState(activeProject?.clientName || '');
   const [clientContact, setClientContact] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(() => {
+    const d = new Date(Date.now() + 60 * 60 * 1000);
+    d.setMinutes(0, 0, 0);
+    return isoToLocalInput(d.toISOString());
+  });
   const [durationMinutes, setDurationMinutes] = useState(45);
   const [meetingType, setMeetingType] = useState<MeetingType>('client_discovery');
-  const [attendeesStr, setAttendeesStr] = useState(
-    `${currentUser?.name || 'Manager'}, ${tenantUsers[1]?.name || 'Tech Lead'}, Client Stakeholder`
-  );
-  const [agenda, setAgenda] = useState('1. Project timeline & key deliverables\n2. Technical scope & compliance requirements\n3. Client sign-off criteria');
+  const [attendeeIds, setAttendeeIds] = useState<string[]>(currentUser ? [currentUser.id] : []);
+  const [guestsStr, setGuestsStr] = useState('');
+  const [meetingLink, setMeetingLink] = useState('');
+  const [agenda, setAgenda] = useState('');
   const [discussion, setDiscussion] = useState('');
-  const [decisionsStr, setDecisionsStr] = useState('Approved initial specifications and agreed on sprint review timeline.');
-  const [actionItemInputs, setActionItemInputs] = useState<string[]>([
-    'Package deployment instructions for local offline server',
-    'Verify client branding color codes and logo assets'
-  ]);
-  const [tagsStr, setTagsStr] = useState('Client, Review, Sprint');
+  const [decisionsStr, setDecisionsStr] = useState('');
+  const [actionItemInputs, setActionItemInputs] = useState<string[]>(['']);
+  const [tagsStr, setTagsStr] = useState('');
+  const toggleAttendee = (id: string) =>
+    setAttendeeIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+
+  const canEdit = (n: MeetingNote) => isAdmin || n.organizerId === currentUser?.id;
+
+  function resetForm() {
+    const d = new Date(Date.now() + 60 * 60 * 1000);
+    d.setMinutes(0, 0, 0);
+    setTitle(''); setClientName(activeProject?.clientName || ''); setClientContact('');
+    setDate(isoToLocalInput(d.toISOString())); setDurationMinutes(45); setMeetingType('client_discovery');
+    setAttendeeIds(currentUser ? [currentUser.id] : []); setGuestsStr(''); setMeetingLink('');
+    setAgenda(''); setDiscussion(''); setDecisionsStr(''); setActionItemInputs(['']); setTagsStr('');
+  }
+
+  function startCreate() {
+    setEditingId(null);
+    resetForm();
+    setIsCreating(true);
+  }
+
+  function startEdit(n: MeetingNote) {
+    setEditingId(n.id);
+    setTitle(n.title); setClientName(n.clientName); setClientContact(n.clientContact || '');
+    setDate(n.date); setDurationMinutes(n.durationMinutes); setMeetingType(n.meetingType);
+    setAttendeeIds(n.attendeeIds); setGuestsStr(n.guests.join(', ')); setMeetingLink(n.location || '');
+    setAgenda(n.agenda); setDiscussion(n.discussion); setDecisionsStr(n.decisions.join('\n'));
+    setActionItemInputs(n.actionItems.length ? n.actionItems.map(a => a.text) : ['']);
+    setTagsStr(n.tags.join(', '));
+    setSelectedNote(n);
+    setIsCreating(true);
+  }
 
   const filteredNotes = tenantMeetingNotes.filter(n => {
     if (filterType !== 'all' && n.meetingType !== filterType) return false;
@@ -80,7 +131,7 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ initialOpe
     e.preventDefault();
     if (!title.trim()) return;
 
-    const attendees = attendeesStr.split(',').map(s => s.trim()).filter(Boolean);
+    const guests = guestsStr.split(',').map(s => s.trim()).filter(Boolean);
     const decisions = decisionsStr.split('\n').map(s => s.trim()).filter(Boolean);
     const tags = tagsStr.split(',').map(s => s.trim()).filter(Boolean);
 
@@ -89,20 +140,38 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ initialOpe
       .map((text, idx) => ({
         id: `ai-${Date.now()}-${idx}`,
         text: text.trim(),
-        assigneeId: tenantUsers[idx % tenantUsers.length]?.id,
-        assigneeName: tenantUsers[idx % tenantUsers.length]?.name,
+        assigneeId: undefined,
+        assigneeName: undefined,
         dueDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
         status: 'pending',
       }));
 
+    if (editingId) {
+      const existing = tenantMeetingNotes.find(n => n.id === editingId);
+      // Keep action items that were already there (and any task they became); add new ones as pending.
+      const keptItems: ActionItem[] = actionItems.map(ai =>
+        existing?.actionItems.find(old => old.text === ai.text) || ai);
+      updateMeetingNote(editingId, {
+        title, clientName: clientName.trim(), clientContact, date,
+        durationMinutes: Number(durationMinutes), meetingType, attendeeIds, guests,
+        location: meetingLink.trim(),
+        agenda, discussion, decisions, actionItems: keptItems, tags,
+      });
+      setEditingId(null);
+      setIsCreating(false);
+      return;
+    }
+
     const newNote = createMeetingNote({
       title,
-      clientName: clientName || 'Internal Client',
+      clientName: clientName.trim(),
       clientContact,
       date,
       durationMinutes: Number(durationMinutes),
       meetingType,
-      attendees,
+      attendeeIds,
+      guests,
+      location: meetingLink.trim(),
       agenda,
       discussion,
       decisions,
@@ -115,6 +184,11 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ initialOpe
     // Reset form
     setTitle('');
     setDiscussion('');
+    setAgenda('');
+    setDecisionsStr('');
+    setActionItemInputs(['']);
+    setGuestsStr('');
+    setAttendeeIds(currentUser ? [currentUser.id] : []);
   };
 
   const handleConvertActionItem = (actionItem: ActionItem) => {
@@ -143,9 +217,9 @@ export const MeetingMinutesHub: React.FC<MeetingMinutesHubProps> = ({ initialOpe
   const copyMarkdownRecap = () => {
     if (!selectedNote) return;
     const md = `# Meeting Minutes: ${selectedNote.title}
-**Date:** ${selectedNote.date} | **Duration:** ${selectedNote.durationMinutes} min
+**Date:** ${formatMeetingDate(selectedNote.date)} | **Duration:** ${selectedNote.durationMinutes} min
 **Client / Stakeholder:** ${selectedNote.clientName} ${selectedNote.clientContact ? `(${selectedNote.clientContact})` : ''}
-**Attendees:** ${selectedNote.attendees.join(', ')}
+**Attendees:** ${selectedNote.attendees.join(', ')}${selectedNote.location ? `\n**Link / place:** ${selectedNote.location}` : ''}
 
 ## Agenda
 ${selectedNote.agenda}
@@ -182,13 +256,15 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
               </p>
             </div>
 
-            <button
-              onClick={() => setIsCreating(true)}
+            {!isViewer && (
+<button
+              onClick={startCreate}
               className="p-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white shadow-sm transition-colors"
               title="Log New Meeting Minutes"
             >
               <Plus size={16} />
             </button>
+)}
           </div>
 
           {/* Search bar */}
@@ -248,10 +324,23 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                   <div className="flex items-center justify-between text-[10px] text-slate-400 mb-1.5">
                     <span className="font-mono flex items-center gap-1">
                       <Calendar size={11} />
-                      {note.date}
+                      {formatMeetingDate(note.date)}
                     </span>
-                    <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 capitalize text-[9px] font-mono">
-                      {note.meetingType.replace('_', ' ')}
+                    <span className="flex items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 capitalize text-[9px] font-mono">
+                        {note.meetingType.replace('_', ' ')}
+                      </span>
+                      {canEdit(note) && (
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); startEdit(note); }}
+                          className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-700"
+                          title="Edit meeting"
+                          aria-label="Edit meeting"
+                        >
+                          <Pencil size={12} />
+                        </button>
+                      )}
                     </span>
                   </div>
 
@@ -268,6 +357,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                     <span className="text-slate-500 flex items-center gap-1">
                       <Clock size={10} />
                       {note.durationMinutes}m
+                      {note.location && <Video size={10} className="ml-1.5 text-cyan-400" />}
                     </span>
 
                     {pendingActions > 0 && (
@@ -292,16 +382,16 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
               <div>
                 <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
                   <FileText size={20} className="text-cyan-400" />
-                  Log Meeting Minutes & Client Interaction
+                  {editingId ? 'Edit Meeting' : 'Log Meeting Minutes & Client Interaction'}
                 </h2>
                 <p className="text-xs text-slate-400 mt-1">
-                  Document conversation, key decisions, and action items that turn into Jira tickets.
+                  Document conversation, key decisions, and action items that can become tasks.
                 </p>
               </div>
 
               <button
                 type="button"
-                onClick={() => setIsCreating(false)}
+                onClick={() => { setIsCreating(false); setEditingId(null); }}
                 className="px-3 py-1.5 text-xs text-slate-400 hover:text-white"
               >
                 Cancel
@@ -317,7 +407,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Q4 SLA Review & Air-Gapped Deployment Sign-off"
+                  placeholder="e.g. Weekly staff meeting"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-white font-semibold text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
                   required
                 />
@@ -332,21 +422,19 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                     type="text"
                     value={clientName}
                     onChange={(e) => setClientName(e.target.value)}
-                    placeholder="e.g. Vanguard Logistics"
+                    placeholder="Optional, e.g. a client, class or department"
                     className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
-                    required
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 mb-1">
-                    Meeting Date
+                    Date & time
                   </label>
-                  <input
-                    type="date"
+                  <DateTimePicker
                     value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
+                    onChange={setDate}
+                    className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
                   />
                 </div>
 
@@ -370,12 +458,45 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
 
               <div>
                 <label className="block text-xs font-semibold text-slate-400 mb-1">
-                  Attendees (comma separated)
+                  Meeting link or place (optional)
                 </label>
+                <div className="relative">
+                  <Video size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                  <input
+                    type="text"
+                    value={meetingLink}
+                    onChange={(e) => setMeetingLink(e.target.value)}
+                    placeholder="Paste a Google Meet, Zoom or Teams link, or a room name"
+                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1">
+                  Who should attend? (only they, the organizer and admins can see this meeting)
+                </label>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {tenantUsers.map(u => (
+                    <button
+                      type="button"
+                      key={u.id}
+                      onClick={() => toggleAttendee(u.id)}
+                      className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
+                        attendeeIds.includes(u.id)
+                          ? 'bg-indigo-600/30 border-indigo-500 text-white'
+                          : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {attendeeIds.includes(u.id) ? '✓ ' : ''}{u.name}
+                    </button>
+                  ))}
+                </div>
                 <input
                   type="text"
-                  value={attendeesStr}
-                  onChange={(e) => setAttendeesStr(e.target.value)}
+                  value={guestsStr}
+                  onChange={(e) => setGuestsStr(e.target.value)}
+                  placeholder="Outside guests (optional, comma separated), e.g. Parent - Mrs. Rao"
                   className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"
                 />
               </div>
@@ -420,7 +541,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
               {/* Action items */}
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-slate-400">
-                  Action Items (Turn these into Jira tasks later)
+                  Action items (turn these into tasks later)
                 </label>
                 {actionItemInputs.map((item, idx) => (
                   <div key={idx} className="flex gap-2">
@@ -456,7 +577,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
               <div className="pt-4 border-t border-slate-800 flex justify-end gap-3">
                 <button
                   type="button"
-                  onClick={() => setIsCreating(false)}
+                  onClick={() => { setIsCreating(false); setEditingId(null); }}
                   className="px-4 py-2 rounded-xl text-xs text-slate-400 hover:text-white bg-slate-800"
                 >
                   Cancel
@@ -465,7 +586,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                   type="submit"
                   className="px-5 py-2 rounded-xl text-xs font-semibold text-white bg-cyan-600 hover:bg-cyan-500 shadow-md"
                 >
-                  Save Meeting Minutes
+                  {editingId ? 'Save Changes' : 'Save Meeting Minutes'}
                 </button>
               </div>
             </form>
@@ -482,7 +603,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                     {selectedNote.meetingType.replace('_', ' ')}
                   </span>
                   <span className="text-xs text-slate-400 font-mono">
-                    {selectedNote.date} • {selectedNote.durationMinutes} min
+                    {formatMeetingDate(selectedNote.date)} • {selectedNote.durationMinutes} min
                   </span>
                 </div>
                 <h1 className="text-2xl font-extrabold text-white tracking-tight">
@@ -498,6 +619,16 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
               </div>
 
               <div className="flex items-center gap-2">
+                {canEdit(selectedNote) && (
+                  <button
+                    onClick={() => startEdit(selectedNote)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors"
+                    title="Edit meeting"
+                  >
+                    <Pencil size={13} />
+                    <span>Edit</span>
+                  </button>
+                )}
                 <button
                   onClick={copyMarkdownRecap}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 transition-colors"
@@ -513,9 +644,10 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                 >
                   <Printer size={14} />
                 </button>
+                {(isAdmin || selectedNote.organizerId === currentUser?.id) && (
                 <button
-                  onClick={() => {
-                    if (confirm('Delete this meeting note?')) {
+                  onClick={async () => {
+                    if (await confirmDialog({ title: 'Delete this meeting?', message: `"${selectedNote.title}" and its notes will be removed for everyone. This can't be undone.`, confirmLabel: 'Delete', danger: true })) {
                       deleteMeetingNote(selectedNote.id);
                       setSelectedNote(null);
                     }
@@ -524,8 +656,44 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                 >
                   <Trash2 size={14} />
                 </button>
+                )}
               </div>
             </div>
+
+            {/* Meeting link / place */}
+            {!selectedNote.location && canEdit(selectedNote) && (
+              <button
+                type="button"
+                onClick={() => startEdit(selectedNote)}
+                className="w-full p-3 rounded-xl border border-dashed border-slate-700 text-xs text-slate-400 hover:text-white hover:border-cyan-600 flex items-center gap-2 transition-colors"
+              >
+                <Video size={14} className="text-cyan-400" />
+                <span>+ Add meeting link (Google Meet, Zoom, Teams) or place</span>
+              </button>
+            )}
+            {selectedNote.location && (() => {
+              const raw = selectedNote.location.trim();
+              const url = firstUrl(raw);
+              return (
+                <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80 flex items-start justify-between gap-3">
+                  <span className="text-xs text-slate-300 flex items-start gap-2 min-w-0">
+                    <Video size={14} className="text-cyan-400 shrink-0 mt-0.5" />
+                    <Linkify text={raw} className="whitespace-pre-line" />
+                  </span>
+                  {url && (
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold"
+                    >
+                      <ExternalLink size={13} />
+                      <span>Join meeting</span>
+                    </a>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Attendees */}
             <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80 space-y-1.5">
@@ -548,7 +716,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                 Agenda
               </h3>
               <div className="p-3.5 rounded-xl bg-slate-900/40 border border-slate-800 text-xs text-slate-300 whitespace-pre-line leading-relaxed font-mono">
-                {selectedNote.agenda}
+                <Linkify text={selectedNote.agenda} />
               </div>
             </div>
 
@@ -558,7 +726,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                 Discussion & Meeting Notes
               </h3>
               <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-xs text-slate-200 whitespace-pre-line leading-relaxed">
-                {selectedNote.discussion}
+                <Linkify text={selectedNote.discussion} />
               </div>
             </div>
 
@@ -577,7 +745,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
               </div>
             </div>
 
-            {/* Action Items with 1-Click "Convert to Jira Task" */}
+            {/* Action Items with 1-Click "Convert to Task" */}
             <div className="space-y-3 pt-2 border-t border-slate-800">
               <div className="flex items-center justify-between">
                 <div>
@@ -586,7 +754,7 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                     Action Items & Deliverables
                   </h3>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Click <strong>Convert to Task</strong> to dispatch any action item directly into your Jira Kanban board!
+                    Click <strong>Convert to Task</strong> to dispatch any action item directly into the Kanban board!
                   </p>
                 </div>
               </div>
@@ -619,16 +787,16 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                       <div className="shrink-0 flex items-center gap-2 self-end sm:self-center">
                         {isConverted ? (
                           <span className="flex items-center gap-1.5 text-[11px] font-mono font-semibold px-2.5 py-1 rounded-lg bg-cyan-950/40 text-cyan-400 border border-cyan-800/40">
-                            <span>{item.taskKeyRef || 'JIRA-LINKED'}</span>
+                            <span>{item.taskKeyRef || 'LINKED'}</span>
                             <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
                           </span>
-                        ) : (
+                        ) : isViewer ? null : (
                           <button
                             type="button"
                             onClick={() => handleConvertActionItem(item)}
                             className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white shadow-md transition-all cursor-pointer"
                           >
-                            <span>Convert to Jira Task</span>
+                            <span>Convert to Task</span>
                             <ArrowRight size={13} />
                           </button>
                         )}
@@ -649,12 +817,14 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                 Choose a meeting from the left sidebar or log a new interaction.
               </p>
             </div>
-            <button
-              onClick={() => setIsCreating(true)}
+            {!isViewer && (
+<button
+              onClick={startCreate}
               className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-cyan-600 hover:bg-cyan-500 transition-colors"
             >
               Log New Meeting
             </button>
+)}
           </div>
         )}
       </div>

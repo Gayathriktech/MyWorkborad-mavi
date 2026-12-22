@@ -1,6 +1,4 @@
 {
-  "name": "OmniFlow - Jira-Style Workspace & Notes Suite",
-  "description": "White-label, domain-based Jira board, team management, and meeting minutes platform for small companies, schools, and private intranet deployments.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "name": "My Workboard by MaVi",
+  "description": "Assign tasks, schedule meetings and keep notes. Built by MaVi Solution for schools, colleges and organizations."
 }

@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { DateTimePicker } from '../common/DateTimePicker';
+import { useConfirm } from '../common/ConfirmDialog';
 import { Task, TaskStatus, TaskPriority } from '../../types';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { 
@@ -27,10 +29,13 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
     activeTenant,
     tenantUsers,
     sprints,
+    activeProject,
     currentUser,
     createTask,
     updateTask,
     deleteTask,
+    canDeleteTask,
+    isViewer,
     addSubtask,
     toggleSubtask,
     addComment,
@@ -48,7 +53,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
   const [dueDate, setDueDate] = useState(
     task?.dueDate || new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0]
   );
-  const [tagsStr, setTagsStr] = useState(task?.tags.join(', ') || 'Frontend, Architecture');
+  const [tagsStr, setTagsStr] = useState(task?.tags.join(', ') || '');
   const [clientRef, setClientRef] = useState(task?.clientRef || '');
 
   // Subtask & Comment inputs
@@ -74,7 +79,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
         priority,
         assigneeId,
         storyPoints: Number(storyPoints),
-        sprintId: sprintId || undefined,
+        sprintId, // '' = backlog (cleared in the database)
         dueDate,
         tags: parsedTags,
         clientRef: clientRef || undefined,
@@ -114,9 +119,10 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
     setNewCommentText('');
   };
 
-  const handleDelete = () => {
+  const confirmDialog = useConfirm();
+  const handleDelete = async () => {
     if (!task) return;
-    if (confirm(`Are you sure you want to delete ${task.key}?`)) {
+    if (await confirmDialog({ title: `Delete ${task.key}?`, message: `"${task.title}" will be removed for everyone. This can't be undone.`, confirmLabel: 'Delete', danger: true })) {
       deleteTask(task.id);
       onClose();
     }
@@ -147,7 +153,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
           </div>
 
           <div className="flex items-center gap-2">
-            {isEditing && (
+            {isEditing && task && canDeleteTask(task.id) && (
               <button
                 type="button"
                 onClick={handleDelete}
@@ -168,6 +174,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
 
         {/* Modal Body */}
         <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-6 space-y-6">
+          {isViewer && (
+            <div className="p-2.5 rounded-xl bg-slate-800/60 border border-slate-700 text-[11px] text-slate-300">
+              View only. Move your own tasks between columns on the board; your admin manages the details.
+            </div>
+          )}
+          <fieldset disabled={isViewer} className="contents space-y-6">
           
           {/* Title Input */}
           <div>
@@ -264,9 +276,11 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
                 className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
               >
                 <option value="">No Sprint (Backlog)</option>
-                {sprints.map(s => (
+                {sprints
+                  .filter(s => s.projectId === (task?.projectId || activeProject.id) && (s.status !== 'completed' || s.id === sprintId))
+                  .map(s => (
                   <option key={s.id} value={s.id}>
-                    {s.name} ({s.status})
+                    {s.name} ({s.status === 'planning' ? 'planned' : s.status})
                   </option>
                 ))}
               </select>
@@ -276,11 +290,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
               <label className="block text-xs font-semibold text-slate-400 mb-1">
                 Due Date
               </label>
-              <input
-                type="date"
+              <DateTimePicker
+                mode="date"
                 value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                onChange={setDueDate}
+                placeholder="No due date"
+                className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
               />
             </div>
 
@@ -292,7 +307,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
                 type="text"
                 value={clientRef}
                 onChange={(e) => setClientRef(e.target.value)}
-                placeholder="e.g. Vanguard Logistics or Room 302"
+                placeholder="e.g. a client, class or Room 302"
                 className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
               />
             </div>
@@ -442,6 +457,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
           )}
 
           {/* Modal Footer Buttons */}
+          </fieldset>
           <div className="pt-4 border-t border-slate-800 flex items-center justify-end gap-3">
             <button
               type="button"
@@ -450,7 +466,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
             >
               Cancel
             </button>
-            <button
+            {!isViewer && <button
               type="submit"
               className="px-5 py-2 rounded-xl text-xs font-semibold text-white shadow-lg transition-all hover:opacity-90"
               style={{
@@ -458,7 +474,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
               }}
             >
               {isEditing ? 'Save Changes' : 'Create Task'}
-            </button>
+            </button>}
           </div>
         </form>
       </div>

@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { ProfileModal } from '../team/ProfileModal';
+import { UserCircle } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { BrandLogo } from '../common/BrandLogo';
 import { 
@@ -22,27 +24,30 @@ interface HeaderProps {
   onOpenCreateMeeting: () => void;
 }
 
+export const roleLabel = (role?: string) =>
+  role === 'admin' ? 'Admin' : role === 'lead' ? 'Team Lead' : 'User';
+
 export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMeeting }) => {
   const {
     activeTenant,
-    tenants,
-    switchTenantByDomain,
     currentUser,
-    setCurrentUser,
-    tenantUsers,
     activeProject,
     tenantProjects,
     setActiveProject,
+    tenantTasks,
     filters,
     setFilters,
-    isOffline,
-    lastSyncedAt,
     logout,
+    isAdmin,
+    isViewer,
+    setActiveView,
+    tenantUsers,
   } = useWorkspace();
 
-  const [showTenantMenu, setShowTenantMenu] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showProjectMenu, setShowProjectMenu] = useState(false);
+  const [showOrgMenu, setShowOrgMenu] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
 
   return (
     <header className="h-16 border-b border-slate-800 bg-slate-900/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
@@ -51,69 +56,51 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
       <div className="flex items-center gap-3">
         <div className="relative">
           <button
-            onClick={() => setShowTenantMenu(!showTenantMenu)}
-            className="flex items-center gap-2 p-1.5 -ml-1.5 rounded-xl hover:bg-slate-800/80 transition-colors text-left group"
-            title="Switch Company Workspace"
+            type="button"
+            onClick={() => setShowOrgMenu(v => !v)}
+            className="flex items-center gap-2 p-1.5 -ml-1.5 rounded-xl hover:bg-slate-800/60 transition-colors"
+            title="Organization profile"
           >
             <BrandLogo tenant={activeTenant} size="sm" showText={true} />
-            <ChevronDown size={14} className="text-slate-400 group-hover:text-white transition-colors" />
           </button>
-
-          {/* Tenant Switcher Dropdown */}
-          {showTenantMenu && (
-            <div 
-              className="absolute top-full left-0 mt-2 w-72 bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl p-2 z-50 backdrop-blur-xl animate-in fade-in slide-in-from-top-2"
-              onMouseLeave={() => setShowTenantMenu(false)}
-            >
-              <div className="px-3 py-2 text-[11px] font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-800 flex items-center justify-between">
-                <span>Switch Company Tenant</span>
-                <span className="text-indigo-400 font-mono">Domain Auth</span>
-              </div>
-
-              <div className="py-1 space-y-1">
-                {tenants.map(t => (
+          {showOrgMenu && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setShowOrgMenu(false)} />
+              <div className="absolute left-0 mt-2 w-72 rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl p-4 z-50 space-y-3">
+                <BrandLogo tenant={activeTenant} size="md" showText={true} />
+                {activeTenant.tagline && <p className="text-xs text-slate-400">{activeTenant.tagline}</p>}
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
+                    <div className="text-slate-500">Domain</div>
+                    <div className="text-white truncate">{activeTenant.domain || '—'}</div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
+                    <div className="text-slate-500">Task ID prefix</div>
+                    <div className="text-white font-mono">{activeTenant.ticketPrefix}</div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
+                    <div className="text-slate-500">People</div>
+                    <div className="text-white">{tenantUsers.length}</div>
+                  </div>
+                  <div className="p-2 rounded-lg bg-slate-950 border border-slate-800">
+                    <div className="text-slate-500">Projects</div>
+                    <div className="text-white">{tenantProjects.length}</div>
+                  </div>
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  You are signed in as <span className="text-white">{currentUser?.name}</span> ({roleLabel(currentUser?.role)}).
+                </div>
+                {isAdmin && (
                   <button
-                    key={t.id}
-                    onClick={() => {
-                      switchTenantByDomain(t.domain);
-                      setShowTenantMenu(false);
-                    }}
-                    className={`w-full flex items-center justify-between p-2 rounded-xl text-left text-xs transition-colors ${
-                      t.id === activeTenant.id
-                        ? 'bg-slate-800 text-white font-medium'
-                        : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'
-                    }`}
+                    type="button"
+                    onClick={() => { setActiveView('brand'); setShowOrgMenu(false); }}
+                    className="w-full py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500"
                   >
-                    <div className="flex items-center gap-2.5 truncate">
-                      <div 
-                        className="w-3 h-3 rounded-full shrink-0" 
-                        style={{ backgroundColor: t.primaryColor }}
-                      />
-                      <div className="truncate">
-                        <div className="font-semibold truncate">{t.name}</div>
-                        <div className="text-[10px] text-slate-400 font-mono">@{t.domain}</div>
-                      </div>
-                    </div>
-                    {t.id === activeTenant.id && (
-                      <Check size={14} className="text-emerald-400 shrink-0" />
-                    )}
+                    Edit name, logo & colours
                   </button>
-                ))}
+                )}
               </div>
-
-              <div className="p-2 border-t border-slate-800 bg-slate-950/40 rounded-b-xl">
-                <button
-                  onClick={() => {
-                    setShowTenantMenu(false);
-                    logout();
-                  }}
-                  className="w-full flex items-center justify-center gap-1.5 py-1.5 text-xs text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
-                >
-                  <Building size={13} />
-                  <span>Domain Login Screen</span>
-                </button>
-              </div>
-            </div>
+            </>
           )}
         </div>
 
@@ -135,7 +122,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
                 onMouseLeave={() => setShowProjectMenu(false)}
               >
                 <div className="px-2 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
-                  Tenant Projects
+                  Your Projects
                 </div>
                 {tenantProjects.map(p => (
                   <button
@@ -149,7 +136,18 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
                     }`}
                   >
                     <span className="truncate">{p.name}</span>
-                    <span className="text-[10px] font-mono text-slate-400 uppercase">{p.key}</span>
+                    {(() => {
+                      const all = tenantTasks.filter(t => t.projectId === p.id);
+                      const open = all.filter(t => t.status !== 'done').length;
+                      return (
+                        <span
+                          className="ml-2 shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-slate-950 border border-slate-700 text-slate-300"
+                          title={`${open} open of ${all.length} tasks`}
+                        >
+                          {all.length} {all.length === 1 ? 'task' : 'tasks'}
+                        </span>
+                      );
+                    })()}
                   </button>
                 ))}
               </div>
@@ -166,40 +164,21 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
             type="text"
             value={filters.search}
             onChange={(e) => setFilters(prev => ({ ...prev, search: e.target.value }))}
-            placeholder={`Search ${activeTenant.ticketPrefix} tickets, tasks, or notes (Press '/' to focus)...`}
+            placeholder="Search tasks and notes..."
             className="w-full pl-9 pr-4 py-1.5 rounded-xl bg-slate-950/70 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 transition-all"
           />
         </div>
       </div>
 
-      {/* Right Controls: Offline Badge, Role Switcher, Quick Actions */}
+      {/* Right controls: account menu & quick actions */}
       <div className="flex items-center gap-2.5">
         
-        {/* Offline & Sync Status Badge */}
-        <div 
-          className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950 border border-slate-800 text-[11px] font-mono text-slate-400"
-          title={`Last local sync: ${lastSyncedAt.toLocaleTimeString()}`}
-        >
-          {isOffline ? (
-            <>
-              <WifiOff size={13} className="text-amber-400" />
-              <span className="text-amber-400">Air-Gapped Offline</span>
-            </>
-          ) : (
-            <>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <Wifi size={13} className="text-emerald-400" />
-              <span className="text-slate-300">LAN Intranet Synced</span>
-            </>
-          )}
-        </div>
-
         {/* Quick User / Role Switcher for Sales & Demo testing */}
         <div className="relative">
           <button
             onClick={() => setShowUserMenu(!showUserMenu)}
             className="flex items-center gap-2 px-2 py-1 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/60 transition-colors"
-            title="Switch Logged In Role"
+            title="Your account"
           >
             {currentUser?.avatar ? (
               <img
@@ -217,7 +196,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
                 {currentUser?.name?.split(' ')[0] || 'User'}
               </div>
               <div className="text-[10px] text-indigo-400 font-mono capitalize leading-tight">
-                {currentUser?.role || 'Member'}
+                {roleLabel(currentUser?.role)}
               </div>
             </div>
             <ChevronDown size={12} className="text-slate-400" />
@@ -229,46 +208,19 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
               className="absolute right-0 top-full mt-2 w-64 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-2 z-50 backdrop-blur-xl animate-in fade-in"
               onMouseLeave={() => setShowUserMenu(false)}
             >
-              <div className="px-3 py-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-800 flex items-center justify-between">
-                <span>Switch Role / Employee</span>
-                <span className="text-emerald-400 font-mono">{activeTenant.domain}</span>
+              <div className="px-3 py-2 border-b border-slate-800">
+                <div className="text-xs font-semibold text-white truncate">{currentUser?.name}</div>
+                <div className="text-[11px] text-slate-400 truncate">{currentUser?.email}</div>
+                <div className="text-[10px] text-indigo-400 font-mono mt-1">{roleLabel(currentUser?.role)} · {activeTenant.name}</div>
               </div>
 
-              <div className="py-1 space-y-1 max-h-60 overflow-y-auto">
-                {tenantUsers.map(user => (
-                  <button
-                    key={user.id}
-                    onClick={() => {
-                      setCurrentUser(user);
-                      setShowUserMenu(false);
-                    }}
-                    className={`w-full flex items-center gap-2.5 p-2 rounded-xl text-left text-xs transition-colors ${
-                      user.id === currentUser?.id
-                        ? 'bg-slate-800 text-white font-medium'
-                        : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'
-                    }`}
-                  >
-                    <img
-                      src={user.avatar}
-                      alt={user.name}
-                      className="w-7 h-7 rounded-full object-cover shrink-0"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-white truncate flex items-center gap-1.5">
-                        {user.name}
-                        {user.role === 'manager' && (
-                          <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 font-mono">
-                            Manager
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[10px] text-slate-400 truncate">
-                        {user.title}
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div>
+              <button
+                onClick={() => { setShowUserMenu(false); setShowProfile(true); }}
+                className="w-full flex items-center gap-2 px-3 py-2 mt-1 text-xs text-slate-200 hover:bg-slate-800 rounded-xl transition-colors"
+              >
+                <UserCircle size={13} />
+                <span>My profile</span>
+              </button>
 
               <div className="pt-2 border-t border-slate-800 mt-1">
                 <button
@@ -279,7 +231,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
                   className="w-full flex items-center gap-2 px-3 py-2 text-xs text-red-400 hover:bg-red-950/30 rounded-xl transition-colors"
                 >
                   <LogOut size={13} />
-                  <span>Sign Out of {activeTenant.name}</span>
+                  <span>Sign out</span>
                 </button>
               </div>
             </div>
@@ -287,13 +239,14 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
         </div>
 
         {/* Quick Action Buttons */}
+        {!isViewer && (<>
         <button
           onClick={onOpenCreateMeeting}
           className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 transition-colors"
-          title="Document Client Interaction or Meeting Minutes"
+          title="Schedule a meeting or take notes"
         >
           <FileText size={14} className="text-cyan-400" />
-          <span>Meeting Note</span>
+          <span>Meeting</span>
         </button>
 
         <button
@@ -302,12 +255,14 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
           style={{
             background: `linear-gradient(135deg, ${activeTenant.primaryColor}, ${activeTenant.accentColor || activeTenant.primaryColor})`,
           }}
-          title="Create New Jira Task"
+          title="Create a task"
         >
           <Plus size={15} />
           <span>New Task</span>
         </button>
+        </>)}
       </div>
+      {showProfile && <ProfileModal onClose={() => setShowProfile(false)} />}
     </header>
   );
 };
