@@ -61,6 +61,7 @@ interface WorkspaceContextType {
   activeSprint?: Sprint;
   createSprint: (name: string, goal: string, startDate: string, endDate: string) => Sprint;
   updateSprintStatus: (sprintId: string, status: 'planning' | 'active' | 'completed') => void;
+  deleteSprint: (sprintId: string) => Promise<boolean>;
 
   // Tasks
   tasks: Task[];
@@ -136,6 +137,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setToastMessage(msg);
     setTimeout(() => setToastMessage(prev => (prev === msg ? null : prev)), 3500);
   }, []);
+
+  // A message saved just before a full page refresh (e.g. after importing a backup).
+  useEffect(() => {
+    try {
+      const msg = sessionStorage.getItem('mw-after-reload');
+      if (msg) { sessionStorage.removeItem('mw-after-reload'); setTimeout(() => showToast(msg), 800); }
+    } catch { /* storage not available */ }
+  }, [showToast]);
 
   // ---------- Loading ----------------------------------------------------
   const loadAll = useCallback(async (userId: string) => {
@@ -394,6 +403,18 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return sprint;
   };
 
+  // Deleting a sprint never deletes tasks: its tasks go back to the backlog
+  // (the database clears their sprint automatically).
+  const deleteSprint = async (sprintId: string) => {
+    const sp = sprints.find(s => s.id === sprintId);
+    const ok = await save('Deleting sprint', supabase.from('sprints').delete().eq('id', sprintId).select('id'), true);
+    if (!ok) return false;
+    setSprints(prev => prev.filter(s => s.id !== sprintId));
+    setTasks(prev => prev.map(t => (t.sprintId === sprintId ? { ...t, sprintId: undefined } : t)));
+    showToast(`Deleted sprint "${sp?.name || ''}"`);
+    return true;
+  };
+
   const updateSprintStatus = (sprintId: string, status: 'planning' | 'active' | 'completed') => {
     // Only one active sprint per project: starting one completes the current one.
     const toComplete = status === 'active'
@@ -632,11 +653,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       await add('Meeting attendees', 'meeting_attendees',
         meetings.flatMap(m => (m.attendeeIds || []).filter(id => userIds.has(id)).map(user_id => ({ meeting_id: m.id, user_id }))),
         'meeting_id,user_id');
-      await reload();
       const total = nProj + nSprints + nTasks + nMeet;
-      showToast(total
+      const msg = total
         ? `Restored ${nTasks} task(s), ${nMeet} meeting(s), ${nSprints} sprint(s), ${nProj} project(s)`
-        : 'Nothing to restore: everything in this backup is already here');
+        : 'Nothing to restore: everything in this backup is already here';
+      // Refresh the whole page and open the home page (Kanban board), then show the result.
+      try { sessionStorage.setItem('mw-after-reload', msg); } catch { /* ignore */ }
+      showToast(`${msg}. Refreshing…`);
+      setTimeout(() => window.location.assign('/'), 1200);
     } catch (e: any) {
       await reload();
       showToast(`Import stopped. ${e.message}`);
@@ -653,7 +677,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         activeView, setActiveView,
         activeProject, hasProject, setActiveProject: p => setActiveProjectId(p.id), tenantProjects: projects, createProject,
         projectMembers, setProjectMember,
-        sprints, activeSprint, createSprint, updateSprintStatus,
+        sprints, activeSprint, createSprint, updateSprintStatus, deleteSprint,
         tasks, tenantTasks: tasks, projectTasks,
         createTask, updateTask, moveTaskStatus, deleteTask, canDeleteTask, addSubtask, toggleSubtask, addComment,
         meetingNotes, tenantMeetingNotes: meetingNotes,
