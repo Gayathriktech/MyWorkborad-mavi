@@ -282,18 +282,6 @@ export const KanbanBoard: React.FC = () => {
                   <span className="text-[10px] font-mono text-slate-500 mr-1" title="Story Points">
                     {colPoints} pts
                   </span>
-                  {!isViewer && (
-                  <button
-                    onClick={() => {
-                      setCreateColumnStatus(col.id);
-                      setIsCreatingTask(true);
-                    }}
-                    className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-                    title={`Add task to ${col.title}`}
-                  >
-                    <Plus size={14} />
-                  </button>
-                  )}
                 </div>
               </div>
 
@@ -329,8 +317,8 @@ export const KanbanBoard: React.FC = () => {
                 )}
               </div>
 
-              {/* Bottom Quick Add Button */}
-              {!isViewer && <div className="p-2 border-t border-slate-800/60">
+              {/* Bottom "Add Task" — only once the column has tasks (an empty column shows "+ Add Card" instead) */}
+              {!isViewer && colTasks.length > 0 && <div className="p-2 border-t border-slate-800/60">
                 <button
                   onClick={() => {
                     setCreateColumnStatus(col.id);
