@@ -378,7 +378,8 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
         {isCreating ? (
           /* Form for creating new meeting note */
           <div className="max-w-3xl space-y-6">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+            {/* Title bar stays at the top while scrolling, with Cancel and Save always in reach */}
+            <div className="sticky -top-6 z-20 -mx-6 -mt-6 px-6 pt-6 bg-slate-950 flex items-center justify-between gap-3 pb-4 border-b border-slate-800">
               <div>
                 <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
                   <FileText size={20} className="text-cyan-400" />
@@ -389,16 +390,25 @@ ${selectedNote.actionItems.map(a => `- [${a.status === 'completed' ? 'x' : ' '}]
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => { setIsCreating(false); setEditingId(null); }}
-                className="px-3 py-1.5 text-xs text-slate-400 hover:text-white"
-              >
-                Cancel
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => { setIsCreating(false); setEditingId(null); }}
+                  className="px-3 py-1.5 rounded-xl text-xs text-slate-400 hover:text-white bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  form="meeting-form"
+                  className="px-4 py-1.5 rounded-xl text-xs font-semibold text-white bg-cyan-600 hover:bg-cyan-500 shadow-md"
+                >
+                  {editingId ? 'Save Changes' : 'Save Meeting'}
+                </button>
+              </div>
             </div>
 
-            <form onSubmit={handleCreateMeeting} className="space-y-4">
+            <form id="meeting-form" onSubmit={handleCreateMeeting} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-400 mb-1">
                   Meeting Title
