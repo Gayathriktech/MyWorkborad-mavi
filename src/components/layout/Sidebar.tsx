@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useRef } from 'react';
+import { useConfirm } from '../common/ConfirmDialog';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ActiveView } from '../../types';
 import { 
@@ -10,6 +11,7 @@ import {
   Palette, 
   Flame, 
   Download, 
+  Upload, 
   CalendarCheck
 } from 'lucide-react';
 
@@ -23,8 +25,23 @@ export const Sidebar: React.FC = () => {
     tenantMeetingNotes, 
     activeSprint,
     exportDatabaseJSON,
+    importBackupJSON,
     isAdmin,
   } = useWorkspace();
+  const confirmDialog = useConfirm();
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const onPickBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const ok = await confirmDialog({
+      title: 'Import this backup?',
+      message: `"${file.name}" will add back any tasks, meetings, sprints and projects that are missing. Nothing that is already here will be changed or deleted.`,
+      confirmLabel: 'Import',
+    });
+    if (ok) await importBackupJSON(file);
+  };
 
   const navItems: { id: ActiveView; label: string; icon: React.FC<{ size?: number; className?: string }>; count?: number }[] = [
     { id: 'board', label: 'Kanban Board', icon: Kanban, count: tenantTasks.filter(t => t.projectId === activeProject.id).length },
@@ -144,6 +161,19 @@ export const Sidebar: React.FC = () => {
             <Download size={12} />
             <span>Download backup</span>
           </button>
+        )}
+        {isAdmin && (
+          <>
+            <input ref={fileInput} type="file" accept=".json,application/json" className="hidden" onChange={onPickBackup} />
+            <button
+              onClick={() => fileInput.current?.click()}
+              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 text-[11px] font-medium border border-slate-700 transition-colors"
+              title="Upload a backup file to restore missing data"
+            >
+              <Upload size={12} />
+              <span>Import backup</span>
+            </button>
+          </>
         )}
 
         <div className="text-[10px] text-slate-500 flex items-center justify-between px-1">

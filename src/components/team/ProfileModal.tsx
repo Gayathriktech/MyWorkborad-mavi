@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, User as UserIcon, KeyRound, Eye, EyeOff } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
@@ -20,6 +21,13 @@ export const ProfileModal: React.FC<{ onClose: () => void }> = ({ onClose }) => 
   const [showPass, setShowPass] = useState(false);
   const [passBusy, setPassBusy] = useState(false);
   const [passMsg, setPassMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Close with the Esc key.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   if (!currentUser) return null;
 
@@ -43,15 +51,17 @@ export const ProfileModal: React.FC<{ onClose: () => void }> = ({ onClose }) => 
     else { setPassMsg({ ok: true, text: 'Password changed.' }); setNewPass(''); setConfirmPass(''); }
   };
 
-  return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={onClose}>
-      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+  // Rendered into <body> so the header can't clip it; opens a little below the top
+  // bar, scrolls inside, and keeps the title bar with the Close button always visible.
+  return createPortal(
+    <div className="fixed inset-0 z-[200] flex items-start justify-center bg-black/60 backdrop-blur-sm px-4 pt-20 pb-6 overflow-y-auto" onClick={onClose}>
+      <div className="w-full max-w-lg max-h-[calc(100vh-7rem)] flex flex-col rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl" onClick={e => e.stopPropagation()}>
+        <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-slate-800">
           <h2 className="text-sm font-bold text-white flex items-center gap-2"><UserIcon size={16} className="text-indigo-400" /> My profile</h2>
-          <button onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800" aria-label="Close"><X size={16} /></button>
+          <button type="button" onClick={onClose} className="p-1.5 rounded-lg text-slate-300 bg-slate-800 hover:text-white hover:bg-slate-700 border border-slate-700" aria-label="Close" title="Close"><X size={16} /></button>
         </div>
 
-        <div className="p-5 space-y-6">
+        <div className="p-5 space-y-6 overflow-y-auto">
           <div className="flex items-center gap-3">
             <img src={currentUser.avatar} alt={currentUser.name} className="w-14 h-14 rounded-xl object-cover border border-slate-700" />
             <div className="min-w-0">
@@ -90,7 +100,12 @@ export const ProfileModal: React.FC<{ onClose: () => void }> = ({ onClose }) => 
             </div>
           </form>
         </div>
+
+        <div className="shrink-0 flex justify-end px-5 py-3 border-t border-slate-800">
+          <button type="button" onClick={onClose} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700">Close</button>
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

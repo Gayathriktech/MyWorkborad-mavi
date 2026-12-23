@@ -44,22 +44,24 @@ export const TableView: React.FC = () => {
   };
 
   const exportCSV = () => {
-    const headers = ['Key', 'Title', 'Status', 'Priority', 'StoryPoints', 'Assignee', 'DueDate', 'ClientRef'];
+    const q = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    // Dates go out as text like 20-Dec-2026, so Excel shows them as written
+    // instead of a narrow date cell that only shows ########.
+    const dateText = (d?: string) => {
+      if (!d) return '""';
+      const dt = new Date(`${d.slice(0, 10)}T00:00:00`);
+      if (isNaN(dt.getTime())) return q(d);
+      const txt = `${String(dt.getDate()).padStart(2, '0')}-${dt.toLocaleString('en-GB', { month: 'short' })}-${dt.getFullYear()}`;
+      return `="${txt}"`;
+    };
+    const headers = ['Key', 'Title', 'Status', 'Priority', 'Story Points', 'Assignee', 'Due Date'];
     const rows = filteredTasks.map(t => {
       const assignee = tenantUsers.find(u => u.id === t.assigneeId)?.name || 'Unassigned';
-      return [
-        t.key,
-        `"${t.title.replace(/"/g, '""')}"`,
-        t.status,
-        t.priority,
-        t.storyPoints,
-        `"${assignee}"`,
-        t.dueDate,
-        `"${t.clientRef || ''}"`
-      ].join(',');
+      return [q(t.key), q(t.title), q(t.status), q(t.priority), t.storyPoints, q(assignee), dateText(t.dueDate)].join(',');
     });
-    const csvContent = [headers.join(','), ...rows].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv' });
+    // The BOM makes Excel read names in any language correctly.
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

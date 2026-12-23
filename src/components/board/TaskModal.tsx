@@ -28,6 +28,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
   const {
     activeTenant,
     tenantUsers,
+    tasks,
     sprints,
     activeProject,
     currentUser,
@@ -55,6 +56,10 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
   );
   const [tagsStr, setTagsStr] = useState(task?.tags.join(', ') || '');
   const [clientRef, setClientRef] = useState(task?.clientRef || '');
+
+  // The task as it is now (the `task` prop is a snapshot from when the window opened),
+  // so ticking a subtask or posting a comment shows up straight away.
+  const liveTask = task ? (tasks.find(t => t.id === task.id) || task) : undefined;
 
   // Subtask & Comment inputs
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
@@ -350,13 +355,13 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
                   Subtasks Checklist
                 </span>
                 <span className="text-xs font-mono text-slate-400">
-                  {task.subtasks.filter(st => st.completed).length}/{task.subtasks.length} Completed
+                  {liveTask!.subtasks.filter(st => st.completed).length}/{liveTask!.subtasks.length} Completed
                 </span>
               </div>
 
               {/* Subtask list */}
               <div className="space-y-1.5">
-                {task.subtasks.map(st => (
+                {liveTask!.subtasks.map(st => (
                   <div
                     key={st.id}
                     onClick={() => toggleSubtask(task.id, st.id)}
@@ -407,11 +412,11 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
             <div className="space-y-3 pt-2 border-t border-slate-800">
               <span className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
                 <MessageSquare size={14} className="text-cyan-400" />
-                Comments & Activity ({task.comments.length})
+                Comments & Activity ({liveTask!.comments.length})
               </span>
 
               <div className="space-y-2.5 max-h-48 overflow-y-auto pr-1">
-                {task.comments.map(c => (
+                {liveTask!.comments.map(c => (
                   <div key={c.id} className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1">
                     <div className="flex items-center justify-between text-slate-400">
                       <div className="flex items-center gap-2">
