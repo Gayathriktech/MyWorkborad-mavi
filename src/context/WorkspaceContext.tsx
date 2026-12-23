@@ -138,13 +138,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setTimeout(() => setToastMessage(prev => (prev === msg ? null : prev)), 3500);
   }, []);
 
-  // A message saved just before a full page refresh (e.g. after importing a backup).
+
+  // A message saved just before a full page refresh (e.g. after importing a backup),
+  // shown once the workspace has finished loading.
   useEffect(() => {
+    if (loading) return;
     try {
       const msg = sessionStorage.getItem('mw-after-reload');
-      if (msg) { sessionStorage.removeItem('mw-after-reload'); setTimeout(() => showToast(msg), 800); }
+      if (msg) { sessionStorage.removeItem('mw-after-reload'); setTimeout(() => showToast(msg), 300); }
     } catch { /* storage not available */ }
-  }, [showToast]);
+  }, [loading, showToast]);
 
   // ---------- Loading ----------------------------------------------------
   const loadAll = useCallback(async (userId: string) => {
@@ -612,12 +615,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (data.organization?.id && data.organization.id !== tenant.id) {
       showToast(`This backup belongs to "${data.organization.name || 'another organization'}", not ${tenant.name}`); return;
     }
+    showToast('Importing backup…');
     const userIds = new Set(users.map(u => u.id));
     const person = (id?: string) => (id && userIds.has(id) ? id : null);
     const add = async (label: string, table: string, rows: Record<string, unknown>[], onConflict = 'id') => {
       if (!rows.length) return 0;
       const { data: added, error } = await supabase.from(table)
-        .upsert(rows, { onConflict, ignoreDuplicates: true }).select();
+        .upsert(rows, { onConflict, ignoreDuplicates: true, defaultToNull: false }).select();
       if (error) throw new Error(`${label}: ${error.message}`);
       return added?.length || 0;
     };
@@ -662,8 +666,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       showToast(`${msg}. Refreshing…`);
       setTimeout(() => window.location.assign('/'), 1200);
     } catch (e: any) {
-      await reload();
-      showToast(`Import stopped. ${e.message}`);
+      // Still refresh and go to the board, so anything already restored shows up.
+      const msg = `Import stopped. ${e?.message || 'Unknown error'}`;
+      try { sessionStorage.setItem('mw-after-reload', msg); } catch { /* ignore */ }
+      showToast(`${msg}. Refreshing…`);
+      setTimeout(() => window.location.assign('/'), 2500);
     }
   };
 
