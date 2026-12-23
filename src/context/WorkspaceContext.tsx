@@ -61,6 +61,7 @@ interface WorkspaceContextType {
   activeSprint?: Sprint;
   createSprint: (name: string, goal: string, startDate: string, endDate: string) => Sprint;
   updateSprintStatus: (sprintId: string, status: 'planning' | 'active' | 'completed') => void;
+  deleteSprint: (sprintId: string) => Promise<boolean>;
 
   // Tasks
   tasks: Task[];
@@ -402,6 +403,18 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return sprint;
   };
 
+  // Deleting a sprint never deletes tasks: its tasks go back to the backlog
+  // (the database clears their sprint automatically).
+  const deleteSprint = async (sprintId: string) => {
+    const sp = sprints.find(s => s.id === sprintId);
+    const ok = await save('Deleting sprint', supabase.from('sprints').delete().eq('id', sprintId).select('id'), true);
+    if (!ok) return false;
+    setSprints(prev => prev.filter(s => s.id !== sprintId));
+    setTasks(prev => prev.map(t => (t.sprintId === sprintId ? { ...t, sprintId: undefined } : t)));
+    showToast(`Deleted sprint "${sp?.name || ''}"`);
+    return true;
+  };
+
   const updateSprintStatus = (sprintId: string, status: 'planning' | 'active' | 'completed') => {
     // Only one active sprint per project: starting one completes the current one.
     const toComplete = status === 'active'
@@ -664,7 +677,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         activeView, setActiveView,
         activeProject, hasProject, setActiveProject: p => setActiveProjectId(p.id), tenantProjects: projects, createProject,
         projectMembers, setProjectMember,
-        sprints, activeSprint, createSprint, updateSprintStatus,
+        sprints, activeSprint, createSprint, updateSprintStatus, deleteSprint,
         tasks, tenantTasks: tasks, projectTasks,
         createTask, updateTask, moveTaskStatus, deleteTask, canDeleteTask, addSubtask, toggleSubtask, addComment,
         meetingNotes, tenantMeetingNotes: meetingNotes,

@@ -13,7 +13,8 @@ import {
   Calendar, 
   Layers, 
   ArrowRight,
-  Clock
+  Clock,
+  Trash2
 } from 'lucide-react';
 
 export const BacklogView: React.FC = () => {
@@ -25,6 +26,7 @@ export const BacklogView: React.FC = () => {
     activeTenant, 
     createSprint, 
     updateSprintStatus,
+    deleteSprint,
     updateTask,
     isViewer,
   } = useWorkspace();
@@ -80,6 +82,18 @@ export const BacklogView: React.FC = () => {
       confirmLabel: 'Complete sprint',
     });
     if (ok) updateSprintStatus(sp.id, 'completed');
+  };
+
+  const removeSprint = async (sp: Sprint) => {
+    const n = projectTasks.filter(t => t.sprintId === sp.id).length;
+    const ok = await confirmDialog({
+      title: `Delete ${sp.name}?`,
+      message: (n ? `Its ${n} task${n > 1 ? 's' : ''} will not be deleted; ${n > 1 ? 'they go' : 'it goes'} back to the backlog. ` : '')
+        + 'The sprint itself cannot be brought back.',
+      confirmLabel: 'Delete sprint',
+      danger: true,
+    });
+    if (ok) await deleteSprint(sp.id);
   };
 
   const moveTaskToSprint = (taskId: string, targetSprintId?: string) => {
@@ -237,6 +251,16 @@ export const BacklogView: React.FC = () => {
                       title="Move this sprint back to Planned"
                     >
                       Reopen
+                    </button>
+                  )}
+                  {!isViewer && (
+                    <button
+                      onClick={() => removeSprint(sprint)}
+                      className="p-2 rounded-xl text-slate-400 hover:text-red-400 bg-slate-800 hover:bg-red-950/40 border border-slate-700 hover:border-red-800/60 transition-colors"
+                      title="Delete this sprint (its tasks go back to the backlog)"
+                      aria-label={`Delete ${sprint.name}`}
+                    >
+                      <Trash2 size={14} />
                     </button>
                   )}
                 </div>
