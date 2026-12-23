@@ -137,6 +137,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setTimeout(() => setToastMessage(prev => (prev === msg ? null : prev)), 3500);
   }, []);
 
+  // A message saved just before a full page refresh (e.g. after importing a backup).
+  useEffect(() => {
+    try {
+      const msg = sessionStorage.getItem('mw-after-reload');
+      if (msg) { sessionStorage.removeItem('mw-after-reload'); setTimeout(() => showToast(msg), 800); }
+    } catch { /* storage not available */ }
+  }, [showToast]);
+
   // ---------- Loading ----------------------------------------------------
   const loadAll = useCallback(async (userId: string) => {
     let { data: me, error: meErr } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
@@ -632,11 +640,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       await add('Meeting attendees', 'meeting_attendees',
         meetings.flatMap(m => (m.attendeeIds || []).filter(id => userIds.has(id)).map(user_id => ({ meeting_id: m.id, user_id }))),
         'meeting_id,user_id');
-      await reload();
       const total = nProj + nSprints + nTasks + nMeet;
-      showToast(total
+      const msg = total
         ? `Restored ${nTasks} task(s), ${nMeet} meeting(s), ${nSprints} sprint(s), ${nProj} project(s)`
-        : 'Nothing to restore: everything in this backup is already here');
+        : 'Nothing to restore: everything in this backup is already here';
+      // Refresh the whole page and open the home page (Kanban board), then show the result.
+      try { sessionStorage.setItem('mw-after-reload', msg); } catch { /* ignore */ }
+      showToast(`${msg}. Refreshing…`);
+      setTimeout(() => window.location.assign('/'), 1200);
     } catch (e: any) {
       await reload();
       showToast(`Import stopped. ${e.message}`);
