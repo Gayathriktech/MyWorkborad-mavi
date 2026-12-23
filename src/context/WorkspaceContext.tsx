@@ -90,6 +90,7 @@ interface WorkspaceContextType {
 
   // Misc
   exportDatabaseJSON: () => void;
+  importBackupJSON: (file: File) => Promise<void>;
   toastMessage: string | null;
   showToast: (msg: string) => void;
 }
@@ -565,7 +566,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const exportDatabaseJSON = () => {
     const data = {
       app: 'My Workboard by MaVi', exportedAt: now(), organization: tenant,
-      team: users, projects, sprints, tasks, meetings: meetingNotes,
+      team: users, projects, projectMembers, sprints, tasks, meetings: meetingNotes,
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -575,6 +576,71 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     link.click();
     URL.revokeObjectURL(url);
     showToast('Backup downloaded');
+  };
+
+  // Restore from a backup file: adds back anything that is missing (e.g. deleted by
+  // mistake). Items that still exist are left exactly as they are, nothing is deleted.
+  // Only a backup of this same organization is accepted.
+  const importBackupJSON = async (file: File) => {
+    if (!isAdmin) { showToast('Only an admin can import a backup'); return; }
+    let data: any;
+    try { data = JSON.parse(await file.text()); } catch { showToast('This file is not a valid backup (.json)'); return; }
+    if (!data || data.app !== 'My Workboard by MaVi' || !Array.isArray(data.tasks)) {
+      showToast('This file is not a My Workboard backup'); return;
+    }
+    if (data.organization?.id && data.organization.id !== tenant.id) {
+      showToast(`This backup belongs to "${data.organization.name || 'another organization'}", not ${tenant.name}`); return;
+    }
+    const userIds = new Set(users.map(u => u.id));
+    const person = (id?: string) => (id && userIds.has(id) ? id : null);
+    const add = async (label: string, table: string, rows: Record<string, unknown>[], onConflict = 'id') => {
+      if (!rows.length) return 0;
+      const { data: added, error } = await supabase.from(table)
+        .upsert(rows, { onConflict, ignoreDuplicates: true }).select();
+      if (error) throw new Error(`${label}: ${error.message}`);
+      return added?.length || 0;
+    };
+    try {
+      const projRows = (data.projects || []).map((p: Project) => ({
+        id: p.id, tenant_id: tenant.id, key: p.key, name: p.name, description: p.description || '',
+        client_name: p.clientName || null, lead_id: person(p.leadId), color: p.color, status: p.status,
+      }));
+      const projectIds = new Set<string>([...projects.map(p => p.id), ...projRows.map((r: any) => r.id)]);
+      const nProj = await add('Projects', 'projects', projRows);
+      await add('Project members', 'project_members',
+        (data.projectMembers || []).filter((m: ProjectMember) => projectIds.has(m.projectId) && userIds.has(m.userId))
+          .map((m: ProjectMember) => ({ project_id: m.projectId, user_id: m.userId })), 'project_id,user_id');
+      const sprintRows = (data.sprints || []).filter((s: Sprint) => projectIds.has(s.projectId)).map((s: Sprint) => ({
+        id: s.id, tenant_id: tenant.id, project_id: s.projectId, name: s.name, goal: s.goal || '',
+        start_date: s.startDate, end_date: s.endDate, status: s.status,
+      }));
+      const sprintIds = new Set<string>([...sprints.map(s => s.id), ...sprintRows.map((r: any) => r.id)]);
+      const nSprints = await add('Sprints', 'sprints', sprintRows);
+      const nTasks = await add('Tasks', 'tasks', (data.tasks as Task[]).filter(t => projectIds.has(t.projectId)).map(t => ({
+        ...fromTask({ ...t, tenantId: tenant.id }),
+        assignee_id: person(t.assigneeId), reporter_id: person(t.reporterId),
+        sprint_id: t.sprintId && sprintIds.has(t.sprintId) ? t.sprintId : null,
+        created_at: t.createdAt, updated_at: t.updatedAt,
+      })));
+      const meetings: MeetingNote[] = data.meetings || [];
+      const meetRows = meetings.map(m => ({
+        ...fromMeeting({ ...m, tenantId: tenant.id }),
+        project_id: m.projectId && projectIds.has(m.projectId) ? m.projectId : null,
+        organizer_id: person(m.organizerId), created_at: m.createdAt,
+      }));
+      const nMeet = await add('Meetings', 'meetings', meetRows);
+      await add('Meeting attendees', 'meeting_attendees',
+        meetings.flatMap(m => (m.attendeeIds || []).filter(id => userIds.has(id)).map(user_id => ({ meeting_id: m.id, user_id }))),
+        'meeting_id,user_id');
+      await reload();
+      const total = nProj + nSprints + nTasks + nMeet;
+      showToast(total
+        ? `Restored ${nTasks} task(s), ${nMeet} meeting(s), ${nSprints} sprint(s), ${nProj} project(s)`
+        : 'Nothing to restore: everything in this backup is already here');
+    } catch (e: any) {
+      await reload();
+      showToast(`Import stopped. ${e.message}`);
+    }
   };
 
   return (
@@ -593,7 +659,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         meetingNotes, tenantMeetingNotes: meetingNotes,
         createMeetingNote, updateMeetingNote, deleteMeetingNote, convertActionItemToTask,
         filters, setFilters, resetFilters: () => setFilters(EMPTY_FILTERS),
-        exportDatabaseJSON, toastMessage, showToast,
+        exportDatabaseJSON, importBackupJSON, toastMessage, showToast,
       }}
     >
       {children}
