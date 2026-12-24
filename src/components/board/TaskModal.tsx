@@ -29,6 +29,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
     activeTenant,
     tenantUsers,
     tasks,
+    teams,
+    tenantProjects,
+    openPointsFor,
     sprints,
     activeProject,
     currentUser,
@@ -46,7 +49,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
   // Form states
   const [title, setTitle] = useState(task?.title || '');
   const [description, setDescription] = useState(task?.description || '');
-  const [status, setStatus] = useState<TaskStatus>(task?.status || initialStatus);
+  // A new task can't start as Done.
+  const [status, setStatus] = useState<TaskStatus>(task?.status || (initialStatus === 'done' ? 'todo' : initialStatus));
   const [priority, setPriority] = useState<TaskPriority>(task?.priority || 'medium');
   const [assigneeId, setAssigneeId] = useState(task?.assigneeId || currentUser?.id || tenantUsers[0]?.id || '');
   const [storyPoints, setStoryPoints] = useState(task?.storyPoints || 3);
@@ -66,6 +70,22 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
   const [newCommentText, setNewCommentText] = useState('');
 
   const isEditing = !!task;
+  // A User may tick subtasks and comment on their own task.
+  const canWorkOnTask = !isViewer || (!!task && task.assigneeId === currentUser?.id);
+
+  // Workload: open story points of the chosen person, including this task.
+  const limit = activeTenant.maxPointsPerPerson ?? 5;
+  const project = tenantProjects.find(p => p.id === (task?.projectId || activeProject.id));
+  const projectTeam = teams.find(t => t.id === project?.teamId);
+  const pointsAfter = (userId: string) => {
+    const counted = task && task.assigneeId === userId && task.status !== 'done' ? task.storyPoints || 0 : 0;
+    return openPointsFor(userId) - counted + (status === 'done' ? 0 : Number(storyPoints) || 0);
+  };
+  const assigneePoints = assigneeId ? pointsAfter(assigneeId) : 0;
+  const overloaded = !isViewer && !!assigneeId && assigneePoints > limit;
+  const teamPeople = projectTeam ? tenantUsers.filter(u => projectTeam.memberIds.includes(u.id)) : tenantUsers;
+  const otherPeople = projectTeam ? tenantUsers.filter(u => !projectTeam.memberIds.includes(u.id)) : [];
+  const personLabel = (u: typeof tenantUsers[number]) => `${u.name} (${u.role}) · ${openPointsFor(u.id)} pts open`;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -181,7 +201,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
         <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-6 space-y-6">
           {isViewer && (
             <div className="p-2.5 rounded-xl bg-slate-800/60 border border-slate-700 text-[11px] text-slate-300">
-              View only. Move your own tasks between columns on the board; your admin manages the details.
+              Move your task between columns on the board, tick its subtasks and add comments below. Your admin or team lead manages the details.
             </div>
           )}
           <fieldset disabled={isViewer} className="contents space-y-6">
@@ -216,7 +236,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
                 <option value="todo">To Do</option>
                 <option value="in_progress">In Progress</option>
                 <option value="review">Review / QA</option>
-                <option value="done">Done</option>
+                {(isEditing || status === 'done') && <option value="done">Done</option>}
                 <option value="blocked">Blocked</option>
               </select>
             </div>
@@ -246,11 +266,20 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
                 onChange={(e) => setAssigneeId(e.target.value)}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
               >
-                {tenantUsers.map(user => (
-                  <option key={user.id} value={user.id}>
-                    {user.name} ({user.role})
-                  </option>
-                ))}
+                {projectTeam ? (
+                  <>
+                    <optgroup label={`${projectTeam.name} team`}>
+                      {teamPeople.map(u => <option key={u.id} value={u.id}>{personLabel(u)}</option>)}
+                    </optgroup>
+                    {otherPeople.length > 0 && (
+                      <optgroup label="Other people">
+                        {otherPeople.map(u => <option key={u.id} value={u.id}>{personLabel(u)}</option>)}
+                      </optgroup>
+                    )}
+                  </>
+                ) : (
+                  tenantUsers.map(u => <option key={u.id} value={u.id}>{personLabel(u)}</option>)
+                )}
               </select>
             </div>
 
@@ -268,6 +297,13 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
               />
             </div>
           </div>
+
+          {overloaded && (
+            <div className="p-3 rounded-xl bg-red-950/40 border border-red-800/60 text-xs text-red-200">
+              <span className="font-semibold">{tenantUsers.find(u => u.id === assigneeId)?.name || 'This person'} is overloaded:</span>{' '}
+              {assigneePoints} open story points with this task (limit {limit}). Consider giving it to someone with less work.
+            </div>
+          )}
 
           {/* Sprint, Due Date, Client Reference */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -346,7 +382,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
             />
           </div>
 
-          {/* Subtasks (if editing existing task) */}
+          </fieldset>
+
+          {/* Subtasks (if editing existing task) — the assignee can tick these */}
           {isEditing && task && (
             <div className="space-y-3 pt-2 border-t border-slate-800">
               <div className="flex items-center justify-between">
@@ -364,13 +402,14 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
                 {liveTask!.subtasks.map(st => (
                   <div
                     key={st.id}
-                    onClick={() => toggleSubtask(task.id, st.id)}
-                    className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-950/70 border border-slate-800 hover:border-slate-700 cursor-pointer text-xs"
+                    onClick={() => canWorkOnTask && toggleSubtask(task.id, st.id)}
+                    className={`flex items-center gap-2.5 p-2 rounded-lg bg-slate-950/70 border border-slate-800 text-xs ${canWorkOnTask ? 'hover:border-slate-700 cursor-pointer' : 'opacity-80'}`}
                   >
                     <input
                       type="checkbox"
                       checked={st.completed}
                       onChange={() => {}} // handled by parent onClick
+                      disabled={!canWorkOnTask}
                       className="rounded bg-slate-800 border-slate-700 text-indigo-500 focus:ring-0"
                     />
                     <span className={st.completed ? 'line-through text-slate-500' : 'text-slate-200'}>
@@ -380,8 +419,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
                 ))}
               </div>
 
-              {/* Add subtask input */}
-              <div className="flex gap-2">
+              {/* Add subtask input (admin / lead only) */}
+              {!isViewer && <div className="flex gap-2">
                 <input
                   type="text"
                   value={newSubtaskTitle}
@@ -403,7 +442,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
                   <Plus size={13} />
                   <span>Add</span>
                 </button>
-              </div>
+              </div>}
             </div>
           )}
 
@@ -435,7 +474,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
               </div>
 
               {/* Add comment box */}
-              <div className="flex gap-2">
+              {canWorkOnTask && <div className="flex gap-2">
                 <input
                   type="text"
                   value={newCommentText}
@@ -457,12 +496,11 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
                   <Send size={13} />
                   <span>Send</span>
                 </button>
-              </div>
+              </div>}
             </div>
           )}
 
           {/* Modal Footer Buttons */}
-          </fieldset>
           <div className="pt-4 border-t border-slate-800 flex items-center justify-end gap-3">
             <button
               type="button"

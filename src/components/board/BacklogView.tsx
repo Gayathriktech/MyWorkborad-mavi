@@ -4,6 +4,7 @@ import { DateTimePicker } from '../common/DateTimePicker';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { Task, Sprint } from '../../types';
 import { TaskCard } from './TaskCard';
+import { ageInDays, dueState, DUE_STYLE } from '../../lib/deadline';
 import { TaskModal } from './TaskModal';
 import { 
   Flame, 
@@ -14,7 +15,8 @@ import {
   Layers, 
   ArrowRight,
   Clock,
-  Trash2
+  Trash2,
+  Pencil
 } from 'lucide-react';
 
 export const BacklogView: React.FC = () => {
@@ -27,12 +29,15 @@ export const BacklogView: React.FC = () => {
     createSprint, 
     updateSprintStatus,
     deleteSprint,
+    updateSprintDates,
     updateTask,
     isViewer,
   } = useWorkspace();
 
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [isCreatingSprint, setIsCreatingSprint] = useState(false);
+  // Editing a sprint's dates
+  const [editDates, setEditDates] = useState<{ id: string; start: string; end: string } | null>(null);
   const [newSprintName, setNewSprintName] = useState('');
   const [newSprintGoal, setNewSprintGoal] = useState('');
   const [newSprintStart, setNewSprintStart] = useState(new Date().toISOString().split('T')[0]);
@@ -46,6 +51,9 @@ export const BacklogView: React.FC = () => {
     .sort((x, y) => order[x.status] - order[y.status] || x.startDate.localeCompare(y.startDate));
   const openSprints = projectSprints.filter(sp => sp.status !== 'completed');
   const backlogTasks = projectTasks.filter(t => !t.sprintId || !projectSprints.some(sp => sp.id === t.sprintId));
+  const alertDays = activeTenant.backlogAlertDays ?? 7;
+  const waitingTooLong = (t: Task) => t.status !== 'done' && ageInDays(t) >= alertDays;
+  const staleCount = backlogTasks.filter(waitingTooLong).length;
 
   const handleCreateSprint = (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,6 +102,22 @@ export const BacklogView: React.FC = () => {
       danger: true,
     });
     if (ok) await deleteSprint(sp.id);
+  };
+
+  const saveSprintDates = async () => {
+    if (!editDates) return;
+    if (editDates.end < editDates.start) { confirmDialog({ title: 'Check the dates', message: 'The end date must be on or after the start date.', confirmLabel: 'OK' }); return; }
+    const sp = projectSprints.find(x => x.id === editDates.id);
+    const late = projectTasks.filter(t => t.sprintId === editDates.id && t.status !== 'done' && (!t.dueDate || t.dueDate > editDates.end)).length;
+    if (late) {
+      const ok = await confirmDialog({
+        title: `Change ${sp?.name || 'sprint'} dates?`,
+        message: `${late} unfinished task${late > 1 ? 's are' : ' is'} due after ${editDates.end} (or ha${late > 1 ? 've' : 's'} no due date). ${late > 1 ? 'Their' : 'Its'} due date will move to ${editDates.end}.`,
+        confirmLabel: 'Save dates',
+      });
+      if (!ok) return;
+    }
+    if (await updateSprintDates(editDates.id, editDates.start, editDates.end)) setEditDates(null);
   };
 
   const moveTaskToSprint = (taskId: string, targetSprintId?: string) => {
@@ -191,6 +215,32 @@ export const BacklogView: React.FC = () => {
         </div>
       )}
 
+      {/* Change sprint dates */}
+      {editDates && (
+        <div className="p-4 rounded-2xl bg-slate-900 border border-indigo-700/60 space-y-3 max-w-xl animate-in fade-in">
+          <h3 className="text-sm font-bold text-white">
+            Change dates: {projectSprints.find(x => x.id === editDates.id)?.name}
+          </h3>
+          <p className="text-[11px] text-slate-400">Unfinished tasks in this sprint that are due after the new end date will be moved to the new end date.</p>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Start Date</label>
+              <DateTimePicker mode="date" value={editDates.start} onChange={v => setEditDates(d => d && { ...d, start: v })}
+                className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">End (Due) Date</label>
+              <DateTimePicker mode="date" value={editDates.end} onChange={v => setEditDates(d => d && { ...d, end: v })}
+                className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setEditDates(null)} className="px-3 py-1.5 rounded-lg text-xs text-slate-400 hover:text-white">Cancel</button>
+            <button type="button" onClick={saveSprintDates} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500">Save dates</button>
+          </div>
+        </div>
+      )}
+
       {/* Sprints (active first, then planned, then completed) */}
       <div className="space-y-4">
         {projectSprints.length === 0 && (
@@ -227,6 +277,16 @@ export const BacklogView: React.FC = () => {
                   <span className="text-xs font-mono text-slate-400 flex items-center gap-1">
                     <Calendar size={12} /> {sprint.startDate} → {sprint.endDate}
                   </span>
+                  {!isViewer && sprint.status !== 'completed' && (
+                    <button
+                      onClick={() => setEditDates({ id: sprint.id, start: sprint.startDate, end: sprint.endDate })}
+                      className="p-2 rounded-xl text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700"
+                      title="Change the sprint dates (tasks due later move to the new end date)"
+                      aria-label={`Change dates of ${sprint.name}`}
+                    >
+                      <Pencil size={14} />
+                    </button>
+                  )}
                   {!isViewer && sprint.status === 'planning' && (
                     <button
                       onClick={() => startSprint(sprint)}
@@ -320,6 +380,11 @@ export const BacklogView: React.FC = () => {
             </span>
           </div>
         </div>
+        {staleCount > 0 && (
+          <div className="p-2.5 rounded-xl bg-orange-950/30 border border-orange-700/50 text-[11px] text-orange-200">
+            {staleCount} task{staleCount > 1 ? 's have' : ' has'} been waiting in the Backlog for {alertDays}+ days. Move {staleCount > 1 ? 'them' : 'it'} into a sprint or give {staleCount > 1 ? 'them' : 'it'} to someone.
+          </div>
+        )}
 
         <div className="space-y-2">
           {backlogTasks.length === 0 ? (
@@ -331,7 +396,8 @@ export const BacklogView: React.FC = () => {
               <div
                 key={task.id}
                 onClick={() => setSelectedTask(task)}
-                className="p-3 rounded-xl bg-slate-900/60 hover:bg-slate-800 border border-slate-800 flex items-center justify-between gap-4 cursor-pointer transition-colors"
+                className={`p-3 rounded-xl bg-slate-900/60 hover:bg-slate-800 border flex items-center justify-between gap-4 cursor-pointer transition-colors ${
+                  dueState(task) ? DUE_STYLE[dueState(task)!].card : waitingTooLong(task) ? 'border-orange-600/60' : 'border-slate-800'}`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span className="text-xs font-mono font-bold text-slate-400">
@@ -340,6 +406,12 @@ export const BacklogView: React.FC = () => {
                   <span className="text-xs font-medium text-slate-200 truncate">
                     {task.title}
                   </span>
+                  {dueState(task) && (
+                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border shrink-0 ${DUE_STYLE[dueState(task)!].badge}`}>{DUE_STYLE[dueState(task)!].label(task)}</span>
+                  )}
+                  {waitingTooLong(task) && (
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded border shrink-0 bg-orange-500/15 text-orange-200 border-orange-500/40">Waiting {ageInDays(task)}d</span>
+                  )}
                   {task.tags.map(tag => (
                     <span key={tag} className="text-[10px] text-slate-500 bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800 hidden md:inline">
                       #{tag}

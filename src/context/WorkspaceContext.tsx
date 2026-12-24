@@ -5,6 +5,7 @@ import {
   User,
   UserRole,
   Project,
+  Team,
   Sprint,
   Task,
   TaskStatus,
@@ -52,7 +53,20 @@ interface WorkspaceContextType {
   hasProject: boolean;
   setActiveProject: (proj: Project) => void;
   tenantProjects: Project[];
-  createProject: (name: string, description: string, clientName?: string) => Promise<Project | null>;
+  createProject: (name: string, description: string, clientName?: string, teamId?: string) => Promise<Project | null>;
+  setProjectTeam: (projectId: string, teamId: string) => void;
+
+  // Teams (Sales, Administration, …) — each team owns its projects
+  teams: Team[];
+  isTeamLead: boolean; // leads at least one team
+  createTeam: (name: string, leadId?: string) => Promise<boolean>;
+  updateTeam: (teamId: string, updates: { name?: string; leadId?: string }) => void;
+  deleteTeam: (teamId: string) => Promise<boolean>;
+  setTeamMember: (teamId: string, userId: string, member: boolean) => void;
+
+  // Workload
+  openPointsFor: (userId: string) => number; // story points of unfinished tasks
+  updateWorkloadSettings: (s: { maxPointsPerPerson?: number; backlogAlertDays?: number }) => void;
   projectMembers: ProjectMember[];
   setProjectMember: (projectId: string, userId: string, member: boolean) => void;
 
@@ -62,6 +76,7 @@ interface WorkspaceContextType {
   createSprint: (name: string, goal: string, startDate: string, endDate: string) => Sprint;
   updateSprintStatus: (sprintId: string, status: 'planning' | 'active' | 'completed') => void;
   deleteSprint: (sprintId: string) => Promise<boolean>;
+  updateSprintDates: (sprintId: string, startDate: string, endDate: string) => Promise<boolean>;
 
   // Tasks
   tasks: Task[];
@@ -122,6 +137,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [users, setUsers] = useState<User[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectMembers, setProjectMembers] = useState<ProjectMember[]>([]);
+  const [teams, setTeams] = useState<Team[]>([]);
   const [sprints, setSprints] = useState<Sprint[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [meetingNotes, setMeetingNotes] = useState<MeetingNote[]>([]);
@@ -171,7 +187,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setCurrentUser(meUser);
     const admin = meUser.role === 'admin';
 
-    const [t, team, p, pm, s, tk, mt, ma] = await Promise.all([
+    const [t, team, p, pm, s, tk, mt, ma, tm, tmm, myTeamProfiles] = await Promise.all([
       supabase.from('tenants').select('*').eq('id', me.tenant_id).maybeSingle(),
       admin
         ? supabase.from('profiles').select('*').order('name')
@@ -182,14 +198,28 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       supabase.from('tasks').select('*').order('created_at', { ascending: false }),
       supabase.from('meetings').select('*').order('starts_at', { ascending: false }),
       supabase.from('meeting_attendees').select('*'),
+      supabase.from('teams').select('*').order('name'),
+      supabase.from('team_members').select('*'),
+      // A Team Lead may read the full details (email, phone) of their team members.
+      admin ? Promise.resolve({ data: null, error: null }) : supabase.from('profiles').select('*'),
     ]);
 
+    // Teams are optional (older databases may not have them yet), so their errors are ignored.
     const firstError = [t, team, p, pm, s, tk, mt, ma].find(r => r.error)?.error;
     if (firstError) showToast(`Could not load everything: ${firstError.message}`);
 
     if (t.data) setTenant(toTenant(t.data));
-    const teamUsers = (team.data || []).map(toUser);
+    const details = new Map<string, any>(((myTeamProfiles as any).data || []).map((r: any) => [r.id, r]));
+    const teamUsers = (team.data || []).map((r: any) => toUser(details.get(r.id) || r));
     setUsers(teamUsers);
+    const membersByTeam = new Map<string, string[]>();
+    ((tmm as any).data || []).forEach((r: any) => {
+      membersByTeam.set(r.team_id, [...(membersByTeam.get(r.team_id) || []), r.user_id]);
+    });
+    setTeams(((tm as any).data || []).map((r: any): Team => ({
+      id: r.id, tenantId: r.tenant_id, name: r.name, leadId: r.lead_id || undefined,
+      color: r.color || '#6366f1', memberIds: membersByTeam.get(r.id) || [],
+    })));
     let projs = (p.data || []).map(toProject);
     // A brand-new organization has no projects yet: give the admin a "General" one to start with.
     if (admin && !p.error && projs.length === 0) {
@@ -257,6 +287,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'meetings' }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'project_members' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'teams' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'team_members' }, refresh)
       .subscribe();
     return () => { clearTimeout(timer); supabase.removeChannel(channel); };
   }, [currentUser?.id, loadAll]);
@@ -365,16 +397,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   // ---------- Projects ----------------------------------------------------
-  const createProject = async (name: string, description: string, clientName?: string) => {
+  const createProject = async (name: string, description: string, clientName?: string, teamId?: string) => {
     if (!(isAdmin || isLead)) { showToast('Only an admin or team lead can create projects'); return null; }
     const key = name.split(' ').map(w => w[0]).join('').slice(0, 4).toUpperCase() || 'PRJ';
     const proj: Project = {
       id: uuid(), tenantId: tenant.id, key, name, description, clientName,
-      leadId: currentUser?.id || '', color: tenant.primaryColor, status: 'active',
+      leadId: currentUser?.id || '', color: tenant.primaryColor, status: 'active', teamId: teamId || undefined,
     };
     const ok = await save('Creating project', supabase.from('projects').insert({
       id: proj.id, tenant_id: proj.tenantId, key, name, description, client_name: clientName || null,
-      lead_id: proj.leadId, color: proj.color, status: 'active',
+      lead_id: proj.leadId, color: proj.color, status: 'active', ...(teamId ? { team_id: teamId } : {}),
     }));
     if (!ok) return null;
     setProjects(prev => [...prev, proj]);
@@ -391,6 +423,76 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setProjectMembers(prev => prev.filter(m => !(m.projectId === projectId && m.userId === userId)));
       save('Removing from project', supabase.from('project_members').delete().eq('project_id', projectId).eq('user_id', userId));
     }
+  };
+
+  const setProjectTeam = (projectId: string, teamId: string) => {
+    setProjects(prev => prev.map(p => (p.id === projectId ? { ...p, teamId: teamId || undefined } : p)));
+    save('Moving project to team', supabase.from('projects').update({ team_id: teamId || null }).eq('id', projectId).select('id'), true)
+      .then(ok => ok && showToast(teamId ? `Project moved to ${teams.find(t => t.id === teamId)?.name || 'team'}` : 'Project is no longer in a team'));
+  };
+
+  // ---------- Teams -------------------------------------------------------
+  const isTeamLead = teams.some(t => t.leadId === currentUser?.id);
+
+  const createTeam = async (name: string, leadId?: string) => {
+    if (!isAdmin) { showToast('Only an admin can create teams'); return false; }
+    const team: Team = { id: uuid(), tenantId: tenant.id, name, leadId, color: tenant.primaryColor, memberIds: leadId ? [leadId] : [] };
+    const ok = await save('Creating team', supabase.from('teams').insert({
+      id: team.id, tenant_id: tenant.id, name, lead_id: leadId || null, color: team.color,
+    }));
+    if (!ok) return false;
+    if (leadId) await save('Adding team lead', supabase.from('team_members').insert({ team_id: team.id, user_id: leadId }));
+    setTeams(prev => [...prev, team].sort((a, b) => a.name.localeCompare(b.name)));
+    showToast(`Created team "${name}"`);
+    return true;
+  };
+
+  const updateTeam = (teamId: string, updates: { name?: string; leadId?: string }) => {
+    const row: Record<string, unknown> = {};
+    if (updates.name !== undefined) row.name = updates.name;
+    if (updates.leadId !== undefined) row.lead_id = updates.leadId || null;
+    setTeams(prev => prev.map(t => {
+      if (t.id !== teamId) return t;
+      const memberIds = updates.leadId && !t.memberIds.includes(updates.leadId) ? [...t.memberIds, updates.leadId] : t.memberIds;
+      return { ...t, ...updates, leadId: updates.leadId !== undefined ? (updates.leadId || undefined) : t.leadId, memberIds };
+    }));
+    save('Saving team', supabase.from('teams').update(row).eq('id', teamId).select('id'), true).then(async ok => {
+      if (ok && updates.leadId) {
+        await supabase.from('team_members').upsert({ team_id: teamId, user_id: updates.leadId }, { onConflict: 'team_id,user_id', ignoreDuplicates: true });
+      }
+    });
+  };
+
+  const deleteTeam = async (teamId: string) => {
+    const t = teams.find(x => x.id === teamId);
+    const ok = await save('Deleting team', supabase.from('teams').delete().eq('id', teamId).select('id'), true);
+    if (!ok) return false;
+    setTeams(prev => prev.filter(x => x.id !== teamId));
+    setProjects(prev => prev.map(p => (p.teamId === teamId ? { ...p, teamId: undefined } : p)));
+    showToast(`Deleted team "${t?.name || ''}". Its projects and tasks are kept.`);
+    return true;
+  };
+
+  const setTeamMember = (teamId: string, userId: string, member: boolean) => {
+    setTeams(prev => prev.map(t => (t.id !== teamId ? t : {
+      ...t, memberIds: member ? Array.from(new Set([...t.memberIds, userId])) : t.memberIds.filter(id => id !== userId),
+    })));
+    if (member) save('Adding to team', supabase.from('team_members').insert({ team_id: teamId, user_id: userId }));
+    else save('Removing from team', supabase.from('team_members').delete().eq('team_id', teamId).eq('user_id', userId));
+  };
+
+  // ---------- Workload ----------------------------------------------------
+  const openPointsFor = (userId: string) =>
+    tasks.filter(t => t.assigneeId === userId && t.status !== 'done').reduce((sum, t) => sum + (t.storyPoints || 0), 0);
+
+  const updateWorkloadSettings = (st: { maxPointsPerPerson?: number; backlogAlertDays?: number }) => {
+    if (!isAdmin) return;
+    setTenant(prev => ({ ...prev, ...st }));
+    const row: Record<string, unknown> = {};
+    if (st.maxPointsPerPerson !== undefined) row.max_points_per_person = st.maxPointsPerPerson;
+    if (st.backlogAlertDays !== undefined) row.backlog_alert_days = st.backlogAlertDays;
+    save('Saving settings', supabase.from('tenants').update(row).eq('id', tenant.id).select('id'), true)
+      .then(ok => ok && showToast('Settings saved'));
   };
 
   // ---------- Sprints -----------------------------------------------------
@@ -415,6 +517,22 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setSprints(prev => prev.filter(s => s.id !== sprintId));
     setTasks(prev => prev.map(t => (t.sprintId === sprintId ? { ...t, sprintId: undefined } : t)));
     showToast(`Deleted sprint "${sp?.name || ''}"`);
+    return true;
+  };
+
+  // Change a sprint's dates. Tasks in the sprint that were due after the new end date
+  // now become due on the new end date.
+  const updateSprintDates = async (sprintId: string, startDate: string, endDate: string) => {
+    const ok = await save('Saving sprint dates',
+      supabase.from('sprints').update({ start_date: startDate, end_date: endDate }).eq('id', sprintId).select('id'), true);
+    if (!ok) return false;
+    setSprints(prev => prev.map(s => (s.id === sprintId ? { ...s, startDate, endDate } : s)));
+    const late = tasks.filter(t => t.sprintId === sprintId && t.status !== 'done' && (!t.dueDate || t.dueDate > endDate)).map(t => t.id);
+    if (late.length) {
+      setTasks(prev => prev.map(t => (late.includes(t.id) ? { ...t, dueDate: endDate } : t)));
+      await save('Moving task due dates', supabase.from('tasks').update({ due_date: endDate }).in('id', late));
+    }
+    showToast(late.length ? `Sprint dates saved. ${late.length} task due date(s) moved to ${endDate}` : 'Sprint dates saved');
     return true;
   };
 
@@ -590,7 +708,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const exportDatabaseJSON = () => {
     const data = {
       app: 'My Workboard by MaVi', exportedAt: now(), organization: tenant,
-      team: users, projects, projectMembers, sprints, tasks, meetings: meetingNotes,
+      team: users, teams, projects, projectMembers, sprints, tasks, meetings: meetingNotes,
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -626,9 +744,17 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return added?.length || 0;
     };
     try {
+      const backupTeams: Team[] = data.teams || [];
+      await add('Teams', 'teams', backupTeams.map(t => ({
+        id: t.id, tenant_id: tenant.id, name: t.name, lead_id: person(t.leadId), color: t.color || tenant.primaryColor,
+      })));
+      await add('Team members', 'team_members', backupTeams.flatMap(t => (t.memberIds || []).filter(id => userIds.has(id))
+        .map(user_id => ({ team_id: t.id, user_id }))), 'team_id,user_id');
+      const teamIds = new Set<string>([...teams.map(t => t.id), ...backupTeams.map(t => t.id)]);
       const projRows = (data.projects || []).map((p: Project) => ({
         id: p.id, tenant_id: tenant.id, key: p.key, name: p.name, description: p.description || '',
         client_name: p.clientName || null, lead_id: person(p.leadId), color: p.color, status: p.status,
+        team_id: p.teamId && teamIds.has(p.teamId) ? p.teamId : null,
       }));
       const projectIds = new Set<string>([...projects.map(p => p.id), ...projRows.map((r: any) => r.id)]);
       const nProj = await add('Projects', 'projects', projRows);
@@ -683,8 +809,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         logout: () => { signOut(); },
         activeView, setActiveView,
         activeProject, hasProject, setActiveProject: p => setActiveProjectId(p.id), tenantProjects: projects, createProject,
-        projectMembers, setProjectMember,
-        sprints, activeSprint, createSprint, updateSprintStatus, deleteSprint,
+        projectMembers, setProjectMember, setProjectTeam,
+        teams, isTeamLead, createTeam, updateTeam, deleteTeam, setTeamMember,
+        openPointsFor, updateWorkloadSettings,
+        sprints, activeSprint, createSprint, updateSprintStatus, deleteSprint, updateSprintDates,
         tasks, tenantTasks: tasks, projectTasks,
         createTask, updateTask, moveTaskStatus, deleteTask, canDeleteTask, addSubtask, toggleSubtask, addComment,
         meetingNotes, tenantMeetingNotes: meetingNotes,

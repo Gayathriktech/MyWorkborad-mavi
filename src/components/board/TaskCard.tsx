@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Task, TaskStatus } from '../../types';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { dueState, daysInBacklog, DUE_STYLE } from '../../lib/deadline';
 import { 
   AlertCircle, 
   Clock, 
@@ -41,12 +42,16 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, onClick }) => {
     { id: 'blocked', label: 'Blocked' },
   ];
 
-  // Overdue check
-  const isOverdue = task.dueDate && task.status !== 'done' && new Date(task.dueDate) < new Date();
+  // Deadline highlight and "waiting too long in Backlog" alert
+  const due = dueState(task);
+  const isOverdue = due === 'overdue';
+  const backlogDays = daysInBacklog(task);
+  const backlogAlert = backlogDays >= (activeTenant.backlogAlertDays ?? 7);
+  const cardTone = due ? DUE_STYLE[due].card : backlogAlert ? 'border-orange-500/60 hover:border-orange-400' : 'border-slate-800 hover:border-slate-700';
 
   return (
     <div 
-      className="group relative bg-slate-900/90 hover:bg-slate-800/90 border border-slate-800 hover:border-slate-700 rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-pointer select-none"
+      className={`group relative bg-slate-900/90 hover:bg-slate-800/90 border ${cardTone} rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-pointer select-none`}
       onClick={onClick}
     >
       {/* Top Header: Key, Priority, Quick Move */}
@@ -112,6 +117,23 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, onClick }) => {
       <h3 className="text-xs font-semibold text-slate-100 group-hover:text-white line-clamp-2 leading-relaxed mb-2.5">
         {task.title}
       </h3>
+
+      {/* Deadline / backlog alerts */}
+      {(due || backlogAlert) && (
+        <div className="flex flex-wrap gap-1 mb-2">
+          {due && (
+            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${DUE_STYLE[due].badge}`}>
+              {DUE_STYLE[due].label(task)}
+            </span>
+          )}
+          {backlogAlert && (
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md border bg-orange-500/15 text-orange-200 border-orange-500/40"
+              title="This task has waited in the Backlog for a long time. Plan it into a sprint or give it to someone.">
+              In backlog {backlogDays}d
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Client Reference / Tag badge */}
       {task.clientRef && (

@@ -1,12 +1,16 @@
 import { PGlite } from '@electric-sql/pglite';
 import fs from 'fs';
 const db = new PGlite();
-const sql = fs.readFileSync(process.argv[2], 'utf8');
+// Pass one or more migration files, in order.
+const sql = process.argv.slice(2).map(f => fs.readFileSync(f, 'utf8')).join('\n;\n');
 await db.exec(`
 create schema auth;
 create table auth.users (id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
 create role authenticated;
+create role service_role;
+create role anon;
+create publication supabase_realtime;
 `);
 try { await db.exec(sql); } catch(e){ console.log("SQL ERROR:", e.message); process.exit(1); }
 await db.exec(`grant usage on schema public, auth to authenticated;
@@ -42,8 +46,8 @@ const keys = r => Array.isArray(r)? r.map(x=>Object.values(x)[0]).sort(): r;
 check('profiles created only for invited', keys(await db.query('select email from profiles').then(r=>r.rows)), ['admin@m.com','lead@m.com','other@m.com','user@m.com','x@o.com']);
 check('admin sees all tasks', keys(await as('admin','select key from tasks')), ['A-1','B-1','B-2']);
 check('lead sees own project tasks only', keys(await as('lead','select key from tasks')), ['A-1']);
-check('user sees project tasks + assigned', keys(await as('user','select key from tasks')), ['A-1','B-1']);
-check('user cannot see secret project', keys(await as('user','select name from projects')), ['Alpha']);
+check('user sees only tasks assigned to them', keys(await as('user','select key from tasks')), ['B-1']);
+check('user sees only linked projects (assignment links them)', keys(await as('user','select name from projects')), ['Alpha','Bravo (secret)']);
 check('user sees only invited meeting', keys(await as('user','select title from meetings')), ['Board meeting (user invited)']);
 check('admin sees all meetings', keys(await as('admin','select title from meetings')).length, 2);
 check('user sees only own profile row', keys(await as('user','select email from profiles')), ['user@m.com']);
@@ -60,7 +64,47 @@ check('assignee can update status', keys(await as('admin',`select status from ta
 check('user cannot delete task', (await as('user',`delete from tasks where key='A-1' returning key`)).length, 0);
 check('user cannot read invitations', keys(await as('user','select email from invitations')), []);
 check('user cannot add self to secret project', String(await as('user',`insert into project_members values ('20000000-0000-0000-0000-000000000002','${U.user}')`)).startsWith('ERR'), true);
-check('user can schedule own meeting', String(await as('user',`insert into meetings(tenant_id,organizer_id,title,starts_at) values ('10000000-0000-0000-0000-000000000001','${U.user}','My 1:1',now())`)).startsWith('ERR'), false);
+check('user cannot schedule meetings (view-only)', String(await as('user',`insert into meetings(tenant_id,organizer_id,title,starts_at) values ('10000000-0000-0000-0000-000000000001','${U.user}','My 1:1',now())`)).startsWith('ERR'), true);
 check('user cannot fake organizer', String(await as('user',`insert into meetings(tenant_id,organizer_id,title,starts_at) values ('10000000-0000-0000-0000-000000000001','${U.admin}','fake',now())`)).startsWith('ERR'), true);
 check('admin of other org cannot read MaVi profiles', keys(await as('outsider','select email from profiles')), ['x@o.com']);
+
+// ---------- 008: teams, team lead, user comments/subtasks ----------
+const T = '10000000-0000-0000-0000-000000000001';
+const L2 = '00000000-0000-0000-0000-000000000011', S1 = '00000000-0000-0000-0000-000000000012';
+await db.exec(`
+insert into invitations(email,tenant_id,name,role) values ('saleslead@m.com','${T}','Sales Lead','lead'),('seller@m.com','${T}','Seller','user');
+insert into auth.users values ('${L2}','saleslead@m.com'),('${S1}','seller@m.com');
+insert into teams(id,tenant_id,name,lead_id) values ('40000000-0000-0000-0000-000000000001','${T}','Sales','${L2}'),('40000000-0000-0000-0000-000000000002','${T}','Admin team',null);
+insert into team_members values ('40000000-0000-0000-0000-000000000001','${S1}');
+insert into projects(id,tenant_id,key,name,lead_id,team_id) values ('20000000-0000-0000-0000-000000000003','${T}','S','Sales Q1','${U.admin}','40000000-0000-0000-0000-000000000001');
+insert into tasks(tenant_id,project_id,key,title,assignee_id,subtasks,comments) values
+ ('${T}','20000000-0000-0000-0000-000000000003','S-1','call clients','${S1}','[{"id":"a","title":"list","completed":false}]','[{"id":"c1","userId":"${U.admin}","content":"start"}]'),
+ ('${T}','20000000-0000-0000-0000-000000000003','S-2','admin only','${U.admin}','[]','[]');
+`);
+U.saleslead = L2; U.seller = S1;
+check('team lead sees all tasks of team projects', keys(await as('saleslead','select key from tasks')), ['S-1','S-2']);
+check('team lead does not see other teams work', keys(await as('saleslead','select name from projects')), ['Sales Q1']);
+check('team lead sees team member details', keys(await as('saleslead','select email from profiles')), ['saleslead@m.com','seller@m.com']);
+check('normal lead does not see sales tasks', keys(await as('lead','select key from tasks')), ['A-1']);
+check('seller sees only own task', keys(await as('seller','select key from tasks')), ['S-1']);
+check('everyone sees team names', keys(await as('seller','select name from teams')), ['Admin team','Sales']);
+check('user cannot create a team', String(await as('seller',`insert into teams(tenant_id,name) values ('${T}','Hackers')`)).startsWith('ERR'), true);
+check('user cannot join a team', String(await as('seller',`insert into team_members values ('40000000-0000-0000-0000-000000000002','${S1}')`)).startsWith('ERR'), true);
+await as('seller',`update tasks set status='in_progress' where key='S-1'`);
+check('user moves own task', keys(await as('admin',`select status from tasks where key='S-1'`)), ['in_progress']);
+check('user cannot block', String(await as('seller',`update tasks set status='blocked' where key='S-1'`)).startsWith('ERR'), true);
+await as('seller',`update tasks set comments = comments || '[{"id":"c2","userId":"${S1}","content":"done half"}]' where key='S-1'`);
+check('user adds own comment', keys(await as('admin',`select jsonb_array_length(comments) from tasks where key='S-1'`)), [2]);
+check('user cannot fake comment author', String(await as('seller',`update tasks set comments = comments || '[{"id":"c3","userId":"${U.admin}","content":"x"}]' where key='S-1'`)).startsWith('ERR'), true);
+check('user cannot remove comments', String(await as('seller',`update tasks set comments = '[]' where key='S-1'`)).startsWith('ERR'), true);
+await as('seller',`update tasks set subtasks='[{"id":"a","title":"list","completed":true}]' where key='S-1'`);
+check('user ticks subtask', keys(await as('admin',`select subtasks->0->>'completed' from tasks where key='S-1'`)), ['true']);
+check('user cannot rename subtask', String(await as('seller',`update tasks set subtasks='[{"id":"a","title":"hacked","completed":true}]' where key='S-1'`)).startsWith('ERR'), true);
+check('user cannot change points', String(await as('seller',`update tasks set story_points=1 where key='S-1'`)).startsWith('ERR'), true);
+await as('saleslead',`update tasks set story_points=8 where key='S-2'`);
+check('team lead manages team tasks', keys(await as('admin',`select story_points from tasks where key='S-2'`)), [8]);
+await as('saleslead',`insert into sprints(tenant_id,project_id,name,start_date,end_date) values ('${T}','20000000-0000-0000-0000-000000000003','Sales sprint','2027-01-01','2027-01-14')`);
+check('team lead creates team sprint', keys(await as('admin',`select name from sprints`)), ['Sales sprint']);
+check('team lead cannot touch other project', String(await as('saleslead',`insert into tasks(tenant_id,project_id,key,title) values ('${T}','20000000-0000-0000-0000-000000000001','A-9','x')`)).startsWith('ERR'), true);
+
 console.log(fails? fails+' FAILED':'ALL PASSED');
