@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { UserRole } from '../../types';
 import { roleLabel } from '../layout/Header';
-import { Users, UserPlus, ArrowRightLeft, Clock, FolderPlus, ShieldCheck, Mail } from 'lucide-react';
+import { Users, UserPlus, ArrowRightLeft, Clock, FolderPlus, ShieldCheck, Mail, Layers, Trash2, Gauge } from 'lucide-react';
+import { useConfirm } from '../common/ConfirmDialog';
 
 const field = 'w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white';
 
@@ -17,10 +18,12 @@ export const TeamManagement: React.FC = () => {
   const {
     tenantUsers, activeTenant, tenantTasks, currentUser, isAdmin, isLead,
     inviteUser, updateUserRole, reassignAllTasks,
-    tenantProjects, projectMembers, setProjectMember, createProject,
+    tenantProjects, projectMembers, setProjectMember, createProject, setProjectTeam,
+    teams, createTeam, updateTeam, deleteTeam, setTeamMember, updateWorkloadSettings,
   } = useWorkspace();
+  const confirmDialog = useConfirm();
 
-  const [panel, setPanel] = useState<'none' | 'invite' | 'reassign' | 'project'>('none');
+  const [panel, setPanel] = useState<'none' | 'invite' | 'reassign' | 'project' | 'team'>('none');
   const [busy, setBusy] = useState(false);
 
   // Invite form
@@ -35,13 +38,28 @@ export const TeamManagement: React.FC = () => {
   // Project form
   const [projName, setProjName] = useState('');
   const [projDesc, setProjDesc] = useState('');
+  const [projTeam, setProjTeam] = useState('');
+
+  // Team form
+  const [teamName, setTeamName] = useState('');
+  const [teamLead, setTeamLead] = useState('');
+
+  // Workload settings
+  const limit = activeTenant.maxPointsPerPerson ?? 5;
+  const [limitInput, setLimitInput] = useState(String(limit));
+  const [backlogDaysInput, setBacklogDaysInput] = useState(String(activeTenant.backlogAlertDays ?? 7));
 
   // Reassign
   const [fromUserId, setFromUserId] = useState('');
   const [toUserId, setToUserId] = useState('');
 
-  const canManageProject = (projectId: string) =>
-    isAdmin || (isLead && tenantProjects.find(p => p.id === projectId)?.leadId === currentUser?.id);
+  const myTeams = teams.filter(t => t.leadId === currentUser?.id);
+  const canManageProject = (projectId: string) => {
+    if (isAdmin) return true;
+    const p = tenantProjects.find(x => x.id === projectId);
+    return isLead && !!p && (p.leadId === currentUser?.id || myTeams.some(t => t.id === p.teamId));
+  };
+  const teamName_ = (id?: string) => teams.find(t => t.id === id)?.name;
   const managedProjects = tenantProjects.filter(p => canManageProject(p.id));
   const isMember = (projectId: string, userId: string) =>
     projectMembers.some(m => m.projectId === projectId && m.userId === userId) ||
@@ -63,16 +81,50 @@ export const TeamManagement: React.FC = () => {
     e.preventDefault();
     if (!projName.trim()) return;
     setBusy(true);
-    const p = await createProject(projName.trim(), projDesc.trim());
+    const p = await createProject(projName.trim(), projDesc.trim(), undefined, projTeam || undefined);
     setBusy(false);
-    if (p) { setPanel('none'); setProjName(''); setProjDesc(''); }
+    if (p) { setPanel('none'); setProjName(''); setProjDesc(''); setProjTeam(''); }
   };
 
-  const stats = tenantUsers.map(user => {
+  const handleCreateTeam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!teamName.trim()) return;
+    setBusy(true);
+    const ok = await createTeam(teamName.trim(), teamLead || undefined);
+    setBusy(false);
+    if (ok) { setPanel('none'); setTeamName(''); setTeamLead(''); }
+  };
+
+  const removeTeam = async (teamId: string) => {
+    const t = teams.find(x => x.id === teamId);
+    const n = tenantProjects.filter(p => p.teamId === teamId).length;
+    const ok = await confirmDialog({
+      title: `Delete team ${t?.name}?`,
+      message: `Its ${n} project${n === 1 ? '' : 's'}, tasks and people are kept; they just won't belong to a team anymore.`,
+      confirmLabel: 'Delete team',
+      danger: true,
+    });
+    if (ok) await deleteTeam(teamId);
+  };
+
+  const saveWorkload = (e: React.FormEvent) => {
+    e.preventDefault();
+    const max = Math.max(1, Math.round(Number(limitInput) || 0));
+    const days = Math.max(1, Math.round(Number(backlogDaysInput) || 0));
+    updateWorkloadSettings({ maxPointsPerPerson: max, backlogAlertDays: days });
+  };
+
+  const leaders = tenantUsers.filter(u => u.role !== 'user');
+
+  // Admin sees everyone; a Team Lead sees the people in their team(s).
+  const myTeamMemberIds = new Set(myTeams.flatMap(t => t.memberIds));
+  const visiblePeople = isAdmin ? tenantUsers : tenantUsers.filter(u => myTeamMemberIds.has(u.id) || u.id === currentUser?.id);
+  const stats = visiblePeople.map(user => {
     const open = tenantTasks.filter(t => t.assigneeId === user.id && t.status !== 'done');
     const points = open.reduce((s, t) => s + t.storyPoints, 0);
-    return { user, count: open.length, points, load: points > 15 ? 'overloaded' : points >= 8 ? 'balanced' : 'available' };
+    return { user, count: open.length, points, load: points > limit ? 'overloaded' : points >= Math.ceil(limit * 0.6) ? 'busy' : 'available' };
   });
+  const teamsOf = (userId: string) => teams.filter(t => t.memberIds.includes(userId)).map(t => t.name);
 
   // ----- Users and Team Leads without project rights: names only -----------
   if (!isAdmin && !isLead) {
@@ -114,14 +166,19 @@ export const TeamManagement: React.FC = () => {
           </div>
           <p className="text-xs text-slate-400">
             {isAdmin
-              ? 'Invite people, set their role, and choose which projects each person can see.'
-              : 'Create projects and choose who can see the projects you lead.'}
+              ? 'Invite people, group them into teams, and choose which projects each person can see.'
+              : 'Your team, their workload, and who can see the projects you lead.'}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {isAdmin && (
             <button onClick={() => setPanel('reassign')} className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-700">
               <ArrowRightLeft size={14} className="text-amber-400" /> Reassign tasks
+            </button>
+          )}
+          {isAdmin && (
+            <button onClick={() => setPanel('team')} className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-700">
+              <Layers size={14} className="text-violet-400" /> New team
             </button>
           )}
           <button onClick={() => setPanel('project')} className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-700">
@@ -181,6 +238,16 @@ export const TeamManagement: React.FC = () => {
           <p className="text-[11px] text-slate-400">You'll be its lead. Then tick who can see it in the table below.</p>
           <div><label className="block text-xs text-slate-400 mb-1">Name</label><input required value={projName} onChange={e => setProjName(e.target.value)} placeholder="e.g. Class 10 Science" className={field} /></div>
           <div><label className="block text-xs text-slate-400 mb-1">Description</label><input value={projDesc} onChange={e => setProjDesc(e.target.value)} className={field} /></div>
+          {(isAdmin ? teams : myTeams).length > 0 && (
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Team</label>
+              <select value={projTeam} onChange={e => setProjTeam(e.target.value)} className={field}>
+                {isAdmin && <option value="">No team</option>}
+                {!isAdmin && <option value="">Choose your team…</option>}
+                {(isAdmin ? teams : myTeams).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </div>
+          )}
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" onClick={() => setPanel('none')} className="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
             <button disabled={busy} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-cyan-700 hover:bg-cyan-600 disabled:opacity-60">Create project</button>
@@ -209,6 +276,116 @@ export const TeamManagement: React.FC = () => {
         </form>
       )}
 
+      {panel === 'team' && isAdmin && (
+        <form onSubmit={handleCreateTeam} className="p-5 rounded-2xl bg-slate-900 border border-slate-700 space-y-3 max-w-xl">
+          <h3 className="text-sm font-bold text-white flex items-center gap-2"><Layers size={16} className="text-violet-400" /> New team</h3>
+          <p className="text-[11px] text-slate-400">For example Sales, Administration or Class 10. Each team has its own projects, so its work doesn't mix with other teams.</p>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className="block text-xs text-slate-400 mb-1">Team name</label><input required value={teamName} onChange={e => setTeamName(e.target.value)} placeholder="e.g. Sales" className={field} /></div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Team Lead</label>
+              <select value={teamLead} onChange={e => setTeamLead(e.target.value)} className={field}>
+                <option value="">Choose later</option>
+                {leaders.map(u => <option key={u.id} value={u.id}>{u.name} ({roleLabel(u.role)})</option>)}
+              </select>
+            </div>
+          </div>
+          <p className="text-[10px] text-slate-500">Only people with the Team Lead or Admin role can lead a team. Change someone's role in "People & workload" below.</p>
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" onClick={() => setPanel('none')} className="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
+            <button disabled={busy} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-violet-700 hover:bg-violet-600 disabled:opacity-60">Create team</button>
+          </div>
+        </form>
+      )}
+
+      {/* Teams */}
+      {(isAdmin || myTeams.length > 0) && (
+        <div className="space-y-3">
+          <h3 className="text-sm font-bold text-white flex items-center gap-2"><Layers size={16} className="text-violet-400" /> {isAdmin ? 'Teams' : 'My team'}</h3>
+          {(isAdmin ? teams : myTeams).length === 0 ? (
+            <p className="text-xs text-slate-400">No teams yet. Click <b>New team</b> to create one, e.g. Sales or Administration.</p>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {(isAdmin ? teams : myTeams).map(t => {
+                const teamProjects = tenantProjects.filter(p => p.teamId === t.id);
+                return (
+                  <div key={t.id} className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-white">{t.name}</div>
+                        <div className="text-[11px] text-slate-400">{t.memberIds.length} people · {teamProjects.length} project{teamProjects.length === 1 ? '' : 's'}</div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {isAdmin ? (
+                          <select value={t.leadId || ''} onChange={e => updateTeam(t.id, { leadId: e.target.value })} className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-200" title="Team Lead">
+                            <option value="">No lead</option>
+                            {leaders.map(u => <option key={u.id} value={u.id}>Lead: {u.name}</option>)}
+                          </select>
+                        ) : (
+                          <span className="text-[11px] text-blue-300">You lead this team</span>
+                        )}
+                        {isAdmin && (
+                          <button type="button" onClick={() => removeTeam(t.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 bg-slate-800 hover:bg-red-950/40 border border-slate-700" title="Delete team" aria-label={`Delete team ${t.name}`}>
+                            <Trash2 size={13} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {teamProjects.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {teamProjects.map(p => <span key={p.id} className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">{p.name}</span>)}
+                      </div>
+                    )}
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-slate-500 mb-1.5">{isAdmin ? 'Members (click to add or remove)' : 'Members'}</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(isAdmin ? tenantUsers : tenantUsers.filter(u => t.memberIds.includes(u.id))).map(u => {
+                          const inTeam = t.memberIds.includes(u.id);
+                          return (
+                            <button
+                              key={u.id}
+                              type="button"
+                              disabled={!isAdmin || u.id === t.leadId}
+                              onClick={() => setTeamMember(t.id, u.id, !inTeam)}
+                              className={`px-2.5 py-1 rounded-full text-[11px] border transition-colors ${inTeam ? 'bg-violet-600/30 border-violet-500/60 text-violet-100' : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-white'} disabled:cursor-default`}
+                              title={u.id === t.leadId ? 'Team Lead' : inTeam ? 'Remove from team' : 'Add to team'}
+                            >
+                              {inTeam ? '✓ ' : ''}{u.name}{u.id === t.leadId ? ' (lead)' : ''}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Workload settings */}
+      {isAdmin && (
+        <form onSubmit={saveWorkload} className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3 max-w-2xl">
+          <h3 className="text-sm font-bold text-white flex items-center gap-2"><Gauge size={16} className="text-amber-400" /> Workload rules</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Max open story points per person</label>
+              <input type="number" min={1} max={100} value={limitInput} onChange={e => setLimitInput(e.target.value)} className={field} />
+              <p className="text-[10px] text-slate-500 mt-1">Above this, the person shows as overloaded and you get a warning when giving them more work.</p>
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Highlight Backlog tasks older than (days)</label>
+              <input type="number" min={1} max={365} value={backlogDaysInput} onChange={e => setBacklogDaysInput(e.target.value)} className={field} />
+              <p className="text-[10px] text-slate-500 mt-1">Tasks waiting longer than this get an orange "waiting" tag so they aren't forgotten.</p>
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <button className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-amber-600 hover:bg-amber-500">Save rules</button>
+          </div>
+        </form>
+      )}
+
       {/* Project access matrix */}
       <div className="space-y-3">
         <h3 className="text-sm font-bold text-white flex items-center gap-2"><ShieldCheck size={16} className="text-emerald-400" /> Who can see which project</h3>
@@ -220,11 +397,23 @@ export const TeamManagement: React.FC = () => {
               <thead className="bg-slate-900 text-slate-400">
                 <tr>
                   <th className="text-left px-3 py-2 font-semibold">Person</th>
-                  {managedProjects.map(p => <th key={p.id} className="px-3 py-2 font-semibold text-center whitespace-nowrap">{p.name}</th>)}
+                  {managedProjects.map(p => (
+                    <th key={p.id} className="px-3 py-2 font-semibold text-center whitespace-nowrap align-top">
+                      <div>{p.name}</div>
+                      {isAdmin && teams.length > 0 ? (
+                        <select value={p.teamId || ''} onChange={e => setProjectTeam(p.id, e.target.value)} className="mt-1 px-1.5 py-0.5 rounded bg-slate-950 border border-slate-700 text-[10px] font-normal text-slate-300" title="Team that owns this project">
+                          <option value="">No team</option>
+                          {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                        </select>
+                      ) : p.teamId ? (
+                        <div className="text-[10px] font-normal text-violet-300">{teamName_(p.teamId)}</div>
+                      ) : null}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {tenantUsers.map(u => (
+                {visiblePeople.map(u => (
                   <tr key={u.id} className="border-t border-slate-800">
                     <td className="px-3 py-2 text-white whitespace-nowrap">{u.name} <RoleBadge role={u.role} /></td>
                     {managedProjects.map(p => {
@@ -251,7 +440,7 @@ export const TeamManagement: React.FC = () => {
 
       {/* People & workload */}
       <div className="space-y-3">
-        <h3 className="text-sm font-bold text-white flex items-center gap-2"><Clock size={16} className="text-slate-400" /> People & workload</h3>
+        <h3 className="text-sm font-bold text-white flex items-center gap-2"><Clock size={16} className="text-slate-400" /> {isAdmin ? 'People & workload' : 'My team & workload'}</h3>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {stats.map(({ user, count, points, load }) => (
             <div key={user.id} className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3">
@@ -261,7 +450,8 @@ export const TeamManagement: React.FC = () => {
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-white flex items-center gap-2">{user.name} <RoleBadge role={user.role} /></div>
                     <div className="text-xs text-slate-400 truncate">{[user.title, user.department].filter(Boolean).join(' • ')}</div>
-                    {user.email && <div className="text-[10px] font-mono text-slate-500 mt-0.5 truncate">{user.email}</div>}
+                    {user.email && <div className="text-[10px] font-mono text-slate-500 mt-0.5 truncate">{user.email}{user.phone ? ` · ${user.phone}` : ''}</div>}
+                    {teamsOf(user.id).length > 0 && <div className="text-[10px] text-violet-300 mt-0.5 truncate">{teamsOf(user.id).join(', ')}</div>}
                   </div>
                 </div>
                 {isAdmin && user.id !== currentUser?.id && (
@@ -274,13 +464,13 @@ export const TeamManagement: React.FC = () => {
               </div>
               <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
                 <div className="flex items-center justify-between text-[11px] text-slate-400">
-                  <span>{count} open tasks ({points} pts)</span>
-                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded ${load === 'overloaded' ? 'bg-rose-500/20 text-rose-300' : load === 'balanced' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-blue-500/20 text-blue-300'}`}>
+                  <span>{count} open tasks · {points} of {limit} pts</span>
+                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded ${load === 'overloaded' ? 'bg-rose-500/20 text-rose-300' : load === 'busy' ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
                     {load.toUpperCase()}
                   </span>
                 </div>
                 <div className="w-full bg-slate-950 h-2 rounded-full overflow-hidden">
-                  <div className={`h-full rounded-full ${load === 'overloaded' ? 'bg-rose-500' : load === 'balanced' ? 'bg-emerald-400' : 'bg-indigo-500'}`} style={{ width: `${Math.min(100, (points / 16) * 100)}%` }} />
+                  <div className={`h-full rounded-full ${load === 'overloaded' ? 'bg-rose-500' : load === 'busy' ? 'bg-amber-400' : 'bg-emerald-400'}`} style={{ width: `${Math.min(100, (points / limit) * 100)}%` }} />
                 </div>
               </div>
             </div>

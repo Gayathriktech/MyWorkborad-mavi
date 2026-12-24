@@ -290,7 +290,7 @@ export const KanbanBoard: React.FC = () => {
                 {colTasks.length === 0 ? (
                   <div className="h-28 border border-dashed border-slate-800/80 rounded-xl flex flex-col items-center justify-center text-slate-600 text-xs gap-1">
                     <span>No tasks</span>
-                    {!isViewer && <button
+                    {!isViewer && col.id !== 'done' && <button
                       onClick={() => {
                         setCreateColumnStatus(col.id);
                         setIsCreatingTask(true);
@@ -318,7 +318,7 @@ export const KanbanBoard: React.FC = () => {
               </div>
 
               {/* Bottom "Add Task" — only once the column has tasks (an empty column shows "+ Add Card" instead) */}
-              {!isViewer && colTasks.length > 0 && <div className="p-2 border-t border-slate-800/60">
+              {!isViewer && col.id !== 'done' && colTasks.length > 0 && <div className="p-2 border-t border-slate-800/60">
                 <button
                   onClick={() => {
                     setCreateColumnStatus(col.id);

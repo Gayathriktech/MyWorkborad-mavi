@@ -33,6 +33,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
     currentUser,
     activeProject,
     tenantProjects,
+    teams,
     setActiveProject,
     tenantTasks,
     filters,
@@ -43,6 +44,12 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
     setActiveView,
     tenantUsers,
   } = useWorkspace();
+
+  // Projects grouped by team (Sales, Administration, …), so work doesn't mix up.
+  const projectGroups = [
+    ...teams.map(t => ({ key: t.id, name: t.name, projects: tenantProjects.filter(p => p.teamId === t.id) })),
+    { key: 'none', name: teams.length ? 'Other projects' : 'Projects', projects: tenantProjects.filter(p => !p.teamId || !teams.some(t => t.id === p.teamId)) },
+  ].filter(g => g.projects.length > 0);
 
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showProjectMenu, setShowProjectMenu] = useState(false);
@@ -124,7 +131,12 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
                 <div className="px-2 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
                   Your Projects
                 </div>
-                {tenantProjects.map(p => (
+                {projectGroups.map(group => (
+                  <div key={group.key}>
+                    {projectGroups.length > 1 && (
+                      <div className="px-2 pt-2 pb-0.5 text-[10px] font-semibold text-violet-300">{group.name}</div>
+                    )}
+                    {group.projects.map(p => (
                   <button
                     key={p.id}
                     onClick={() => {
@@ -149,6 +161,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenCreateTask, onOpenCreateMe
                       );
                     })()}
                   </button>
+                    ))}
+                  </div>
                 ))}
               </div>
             )}

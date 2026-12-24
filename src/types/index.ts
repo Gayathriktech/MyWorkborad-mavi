@@ -43,6 +43,8 @@ export interface Tenant {
   tagline: string;
   ticketPrefix: string; // e.g. "TC", "STAN", "OAK", "APX"
   createdAt: string;
+  maxPointsPerPerson?: number; // open story points before a person shows as overloaded
+  backlogAlertDays?: number;   // days a task may sit in the Backlog before it is highlighted
 }
 
 export interface SubTask {
@@ -127,6 +129,17 @@ export interface Project {
   leadId: string;
   color: string;
   status: 'active' | 'archived' | 'planning';
+  teamId?: string;
+}
+
+// A group inside the organization (e.g. Sales, Administration). Owns its projects.
+export interface Team {
+  id: string;
+  tenantId: string;
+  name: string;
+  leadId?: string;
+  color: string;
+  memberIds: string[];
 }
 
 export interface Sprint {

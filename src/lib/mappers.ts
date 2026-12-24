@@ -19,6 +19,8 @@ export const toTenant = (r: any): Tenant => ({
   tagline: r.tagline || '',
   ticketPrefix: r.ticket_prefix || 'MV',
   createdAt: r.created_at,
+  maxPointsPerPerson: r.max_points_per_person ?? 5,
+  backlogAlertDays: r.backlog_alert_days ?? 7,
 });
 
 export const toUser = (r: any): User => ({
@@ -45,6 +47,7 @@ export const toProject = (r: any): Project => ({
   leadId: r.lead_id || '',
   color: r.color,
   status: r.status,
+  teamId: r.team_id || undefined,
 });
 
 export const toSprint = (r: any): Sprint => ({
