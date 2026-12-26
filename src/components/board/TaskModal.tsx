@@ -305,8 +305,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
             </div>
           )}
 
-          {/* Sprint, Due Date, Client Reference */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {/* Sprint, Due Date */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-400 mb-1">
                 Sprint
@@ -340,18 +340,6 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1">
-                Client / Department Ref
-              </label>
-              <input
-                type="text"
-                value={clientRef}
-                onChange={(e) => setClientRef(e.target.value)}
-                placeholder="e.g. a client, class or Room 302"
-                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              />
-            </div>
           </div>
 
           {/* Description */}
