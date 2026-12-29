@@ -47,11 +47,13 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, onClick }) => {
   const isOverdue = due === 'overdue';
   const backlogDays = daysInBacklog(task);
   const backlogAlert = backlogDays >= (activeTenant.backlogAlertDays ?? 7);
-  const cardTone = due ? DUE_STYLE[due].card : backlogAlert ? 'border-orange-500/60 hover:border-orange-400' : 'border-slate-800 hover:border-slate-700';
+  // Urgent (and not done) = red card, so it stands out on the board.
+  const isUrgent = task.priority === 'urgent' && task.status !== 'done';
+  const cardTone = isUrgent ? 'border-rose-500/80 hover:border-rose-400 ring-1 ring-rose-500/30' : due ? DUE_STYLE[due].card : backlogAlert ? 'border-orange-500/60 hover:border-orange-400' : 'border-slate-800 hover:border-slate-700';
 
   return (
     <div 
-      className={`group relative bg-slate-900/90 hover:bg-slate-800/90 border ${cardTone} rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-pointer select-none`}
+      className={`group relative ${isUrgent ? 'bg-rose-950/60 hover:bg-rose-950/80' : 'bg-slate-900/90 hover:bg-slate-800/90'} border ${cardTone} rounded-xl p-3.5 shadow-sm hover:shadow-md transition-all cursor-pointer select-none`}
       onClick={onClick}
     >
       {/* Top Header: Key, Priority, Quick Move */}
@@ -114,7 +116,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, onClick }) => {
       </div>
 
       {/* Title */}
-      <h3 className="text-xs font-semibold text-slate-100 group-hover:text-white line-clamp-2 leading-relaxed mb-2.5">
+      <h3 className={`text-xs font-semibold line-clamp-2 leading-relaxed mb-2.5 ${isUrgent ? 'text-rose-200 group-hover:text-rose-100' : 'text-slate-100 group-hover:text-white'}`}>
         {task.title}
       </h3>
 

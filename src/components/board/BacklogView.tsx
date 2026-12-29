@@ -401,7 +401,7 @@ export const BacklogView: React.FC = () => {
                 key={task.id}
                 onClick={() => setSelectedTask(task)}
                 className={`p-3 rounded-xl bg-slate-900/60 hover:bg-slate-800 border flex items-center justify-between gap-4 cursor-pointer transition-colors ${
-                  dueState(task) ? DUE_STYLE[dueState(task)!].card : waitingTooLong(task) ? 'border-orange-600/60' : 'border-slate-800'}`}
+                  task.priority === 'urgent' && task.status !== 'done' ? 'border-rose-500/80 bg-rose-950/50' : dueState(task) ? DUE_STYLE[dueState(task)!].card : waitingTooLong(task) ? 'border-orange-600/60' : 'border-slate-800'}`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span className="text-xs font-mono font-bold text-slate-400">

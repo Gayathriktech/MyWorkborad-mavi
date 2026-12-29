@@ -125,14 +125,14 @@ export const TableView: React.FC = () => {
                 <tr 
                   key={task.id}
                   onClick={() => setSelectedTask(task)}
-                  className="hover:bg-slate-800/50 cursor-pointer transition-colors"
+                  className={`cursor-pointer transition-colors ${task.priority === 'urgent' && task.status !== 'done' ? 'bg-rose-950/50 hover:bg-rose-950/70' : 'hover:bg-slate-800/50'}`}
                 >
                   <td className="py-3 px-4 font-mono font-bold text-indigo-400">
                     {task.key}
                   </td>
                   <td className="py-3 px-4 font-medium text-slate-200">
                     <div className="flex flex-col">
-                      <span>{task.title}</span>
+                      <span className={task.priority === 'urgent' && task.status !== 'done' ? 'text-rose-300 font-semibold' : ''}>{task.title}</span>
                       {task.clientRef && (
                         <span className="text-[10px] text-cyan-400 font-normal">
                           Client: {task.clientRef}
