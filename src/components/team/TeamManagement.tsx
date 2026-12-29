@@ -17,7 +17,7 @@ const RoleBadge: React.FC<{ role: UserRole }> = ({ role }) =>
 export const TeamManagement: React.FC = () => {
   const {
     tenantUsers, activeTenant, tenantTasks, currentUser, isAdmin, isLead,
-    inviteUser, updateUserRole, reassignAllTasks,
+    inviteUser, updateUserRole, reassignAllTasks, reassignTasks,
     tenantProjects, projectMembers, setProjectMember, createProject, setProjectTeam,
     teams, createTeam, updateTeam, deleteTeam, setTeamMember, updateWorkloadSettings,
   } = useWorkspace();
@@ -52,6 +52,7 @@ export const TeamManagement: React.FC = () => {
   // Reassign
   const [fromUserId, setFromUserId] = useState('');
   const [toUserId, setToUserId] = useState('');
+  const [pickedTasks, setPickedTasks] = useState<string[]>([]);
 
   const myTeams = teams.filter(t => t.leadId === currentUser?.id);
   const canManageProject = (projectId: string) => {
@@ -119,7 +120,9 @@ export const TeamManagement: React.FC = () => {
   // Reassign: open story points per person, least busy first.
   const openPts = (id: string) => tenantTasks.filter(t => t.assigneeId === id && t.status !== 'done').reduce((s, t) => s + (t.storyPoints || 0), 0);
   const peopleByLoad = [...tenantUsers].sort((a, b) => openPts(a.id) - openPts(b.id) || a.name.localeCompare(b.name));
-  const movingPts = fromUserId ? openPts(fromUserId) : 0;
+  // The From person's unfinished tasks; the admin ticks which ones to move.
+  const fromTasks = fromUserId ? tenantTasks.filter(t => t.assigneeId === fromUserId && t.status !== 'done') : [];
+  const movingPts = fromTasks.filter(t => pickedTasks.includes(t.id)).reduce((s, t) => s + (t.storyPoints || 0), 0);
   const wouldOverload = (id: string) => openPts(id) + movingPts > limit;
 
   // Admin sees everyone; a Team Lead sees the people in their team(s).
@@ -262,12 +265,16 @@ export const TeamManagement: React.FC = () => {
       )}
 
       {panel === 'reassign' && isAdmin && (
-        <form onSubmit={e => { e.preventDefault(); if (fromUserId && toUserId && fromUserId !== toUserId && !wouldOverload(toUserId)) { reassignAllTasks(fromUserId, toUserId); setPanel('none'); } }}
-          className="p-4 rounded-2xl bg-slate-900 border border-slate-700 space-y-3 max-w-lg">
-          <h3 className="text-sm font-bold text-white flex items-center gap-2"><ArrowRightLeft size={16} className="text-amber-400" /> Move all tasks from one person to another</h3>
-          <p className="text-[11px] text-slate-400">People are listed from least to most open story points. Anyone who would go over {limit} points can't be picked.</p>
+        <form onSubmit={async e => {
+            e.preventDefault();
+            if (!fromUserId || !toUserId || fromUserId === toUserId || !pickedTasks.length || wouldOverload(toUserId)) return;
+            if (await reassignTasks(pickedTasks, toUserId)) { setPanel('none'); setPickedTasks([]); setFromUserId(''); setToUserId(''); }
+          }}
+          className="p-4 rounded-2xl bg-slate-900 border border-slate-700 space-y-3 max-w-xl">
+          <h3 className="text-sm font-bold text-white flex items-center gap-2"><ArrowRightLeft size={16} className="text-amber-400" /> Move tasks from one person to another</h3>
+          <p className="text-[11px] text-slate-400">Pick a person, tick the tasks to move, then pick who gets them. People are listed from least to most open story points; anyone who would go over {limit} points can't be picked.</p>
           <div className="grid grid-cols-2 gap-3">
-            <select value={fromUserId} onChange={e => { setFromUserId(e.target.value); if (e.target.value === toUserId) setToUserId(''); }} className={field}>
+            <select value={fromUserId} onChange={e => { setFromUserId(e.target.value); setPickedTasks([]); if (e.target.value === toUserId) setToUserId(''); }} className={field}>
               <option value="">From…</option>
               {peopleByLoad.map(u => <option key={u.id} value={u.id}>{u.name} · {openPts(u.id)} pts</option>)}
             </select>
@@ -280,9 +287,39 @@ export const TeamManagement: React.FC = () => {
               ))}
             </select>
           </div>
+          {fromUserId && (
+            <div className="rounded-xl border border-slate-800 bg-slate-950/60">
+              <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800 text-[11px] text-slate-400">
+                <span>{fromTasks.length ? `${pickedTasks.length} of ${fromTasks.length} task(s) selected · ${movingPts} pts` : 'This person has no unfinished tasks.'}</span>
+                {fromTasks.length > 0 && (
+                  <button type="button" className="text-indigo-300 hover:text-white"
+                    onClick={() => setPickedTasks(pickedTasks.length === fromTasks.length ? [] : fromTasks.map(t => t.id))}>
+                    {pickedTasks.length === fromTasks.length ? 'Clear' : 'Select all'}
+                  </button>
+                )}
+              </div>
+              <div className="max-h-56 overflow-y-auto divide-y divide-slate-800">
+                {fromTasks.map(t => (
+                  <label key={t.id} className="flex items-center gap-3 px-3 py-2 text-xs cursor-pointer hover:bg-slate-900">
+                    <input type="checkbox" className="accent-indigo-500 w-4 h-4" checked={pickedTasks.includes(t.id)}
+                      onChange={e => setPickedTasks(prev => e.target.checked ? [...prev, t.id] : prev.filter(id => id !== t.id))} />
+                    <span className="font-mono text-slate-400 shrink-0">{t.key}</span>
+                    <span className="text-slate-200 truncate flex-1">{t.title}</span>
+                    <span className="text-[10px] text-slate-500 shrink-0">{tenantProjects.find(p => p.id === t.projectId)?.name}</span>
+                    <span className="w-6 h-5 rounded-md bg-slate-800 text-[10px] flex items-center justify-center font-mono text-slate-300 shrink-0">{t.storyPoints}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+          {toUserId && wouldOverload(toUserId) && (
+            <p className="text-[11px] text-red-300">{tenantUsers.find(u => u.id === toUserId)?.name} would have {openPts(toUserId) + movingPts} pts (limit {limit}). Untick some tasks or pick someone else.</p>
+          )}
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setPanel('none')} className="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
-            <button disabled={!fromUserId || !toUserId || fromUserId === toUserId || wouldOverload(toUserId)} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-amber-600 hover:bg-amber-500 disabled:opacity-50">Move tasks</button>
+            <button type="button" onClick={() => { setPanel('none'); setPickedTasks([]); }} className="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
+            <button disabled={!fromUserId || !toUserId || fromUserId === toUserId || !pickedTasks.length || wouldOverload(toUserId)} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-amber-600 hover:bg-amber-500 disabled:opacity-50">
+              Move {pickedTasks.length || ''} task{pickedTasks.length === 1 ? '' : 's'}
+            </button>
           </div>
         </form>
       )}

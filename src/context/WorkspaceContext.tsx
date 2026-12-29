@@ -44,6 +44,7 @@ interface WorkspaceContextType {
   updateUserRole: (userId: string, role: UserRole) => void;
   updateMyProfile: (data: { name: string; title: string; department: string; phone: string }) => Promise<boolean>;
   reassignAllTasks: (fromUserId: string, toUserId: string) => void;
+  reassignTasks: (taskIds: string[], toUserId: string) => Promise<boolean>;
   logout: () => void;
 
   // Navigation & projects
@@ -387,6 +388,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setTasks(prev => prev.map(t => (t.assigneeId === fromUserId ? { ...t, assigneeId: toUserId } : t)));
     save('Reassigning tasks', supabase.from('tasks').update({ assignee_id: toUserId }).eq('assignee_id', fromUserId))
       .then(ok => ok && showToast(`Reassigned tasks to ${nameOf(toUserId)}`));
+  };
+
+  // Move only the chosen tasks to another person.
+  const reassignTasks = async (taskIds: string[], toUserId: string) => {
+    if (!taskIds.length) return false;
+    const ok = await save('Reassigning tasks', supabase.from('tasks').update({ assignee_id: toUserId }).in('id', taskIds).select('id'), true);
+    if (!ok) return false;
+    setTasks(prev => prev.map(t => (taskIds.includes(t.id) ? { ...t, assigneeId: toUserId } : t)));
+    showToast(`Moved ${taskIds.length} task${taskIds.length > 1 ? 's' : ''} to ${nameOf(toUserId)}`);
+    return true;
   };
 
   const signOut = async () => {
@@ -805,7 +816,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       value={{
         session, loading, noAccess, accessError, signOut, reload,
         activeTenant: tenant, updateTenantBrand,
-        currentUser, isAdmin, isLead, isViewer: currentUser?.role === 'user', tenantUsers: users, inviteUser, updateUserRole, updateMyProfile, reassignAllTasks,
+        currentUser, isAdmin, isLead, isViewer: currentUser?.role === 'user', tenantUsers: users, inviteUser, updateUserRole, updateMyProfile, reassignAllTasks, reassignTasks,
         logout: () => { signOut(); },
         activeView, setActiveView,
         activeProject, hasProject, setActiveProject: p => setActiveProjectId(p.id), tenantProjects: projects, createProject,
