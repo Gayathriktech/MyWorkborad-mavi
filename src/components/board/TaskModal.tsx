@@ -50,7 +50,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
   const [title, setTitle] = useState(task?.title || '');
   const [description, setDescription] = useState(task?.description || '');
   // A new task can't start as Done.
-  const [status, setStatus] = useState<TaskStatus>(task?.status || (initialStatus === 'done' ? 'todo' : initialStatus));
+  const [status, setStatus] = useState<TaskStatus>(task?.status || (initialStatus === 'done' || initialStatus === 'blocked' ? 'todo' : initialStatus));
   const [priority, setPriority] = useState<TaskPriority>(task?.priority || 'medium');
   const [assigneeId, setAssigneeId] = useState(task?.assigneeId || currentUser?.id || tenantUsers[0]?.id || '');
   const [storyPoints, setStoryPoints] = useState(task?.storyPoints || 3);
@@ -248,8 +248,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
                 <option value="todo">To Do</option>
                 <option value="in_progress">In Progress</option>
                 <option value="review">Review / QA</option>
+                {/* A new task can't start as Done or Blocked */}
                 {(isEditing || status === 'done') && <option value="done">Done</option>}
-                <option value="blocked">Blocked</option>
+                {(isEditing || status === 'blocked') && <option value="blocked">Blocked</option>}
               </select>
             </div>
 
