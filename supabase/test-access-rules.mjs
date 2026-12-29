@@ -107,4 +107,15 @@ await as('saleslead',`insert into sprints(tenant_id,project_id,name,start_date,e
 check('team lead creates team sprint', keys(await as('admin',`select name from sprints`)), ['Sales sprint']);
 check('team lead cannot touch other project', String(await as('saleslead',`insert into tasks(tenant_id,project_id,key,title) values ('${T}','20000000-0000-0000-0000-000000000001','A-9','x')`)).startsWith('ERR'), true);
 
+// ---------- 009: team members open their team's projects ----------
+const S2 = '00000000-0000-0000-0000-000000000013';
+await db.exec(`insert into invitations(email,tenant_id,name,role) values ('newseller@m.com','${T}','New Seller','user');
+insert into auth.users values ('${S2}','newseller@m.com');`);
+U.newseller = S2;
+check('not yet in team: no sales project', keys(await as('newseller','select name from projects')), []);
+await db.exec(`insert into team_members values ('40000000-0000-0000-0000-000000000001','${S2}');
+insert into tasks(tenant_id,project_id,key,title,assignee_id) values ('${T}','20000000-0000-0000-0000-000000000003','S-3','new seller task','${S2}');`);
+check('team member sees team project', keys(await as('newseller','select name from projects')), ['Sales Q1']);
+check('team member still sees only own tasks', keys(await as('newseller','select key from tasks')), ['S-3']);
+
 console.log(fails? fails+' FAILED':'ALL PASSED');
