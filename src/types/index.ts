@@ -82,6 +82,7 @@ export interface Task {
   subtasks: SubTask[];
   comments: Comment[];
   clientRef?: string;
+  teamId?: string; // Team / Department the task is for
   createdAt: string;
   updatedAt: string;
 }

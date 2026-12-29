@@ -147,4 +147,11 @@ check('unpaid has no limit', isErr(await as('seller',`select apply_leave('unpaid
 check('cancel own pending', isErr(await as('seller',`select cancel_leave(id) from leave_requests where leave_type='unpaid'`)), false);
 check('half day = 0.5', keys(await as('newseller',`select (apply_leave('sick','2027-05-03','2027-05-03',true,'dr')).days::float8`)), [0.5]);
 
+// ---------- 011: task team ----------
+await db.exec(`insert into tasks(tenant_id,project_id,key,title,assignee_id,team_id) values ('${T}','20000000-0000-0000-0000-000000000001','A-50','alpha task for sales','${S1}','40000000-0000-0000-0000-000000000001');`);
+check('task team lead sees task in other project', keys(await as('saleslead',`select key from tasks where key='A-50'`)), ['A-50']);
+await as('saleslead',`update tasks set title='renamed by sales lead' where key='A-50'`);
+check('task team lead edits it', keys(await as('admin',`select title from tasks where key='A-50'`)), ['renamed by sales lead']);
+check('user cannot change task team', isErr(await as('seller',`update tasks set team_id='40000000-0000-0000-0000-000000000002' where key='S-1'`)), true);
+
 console.log(fails? fails+' FAILED':'ALL PASSED');

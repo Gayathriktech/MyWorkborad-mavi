@@ -20,7 +20,8 @@ interface TaskCardProps {
 }
 
 export const TaskCard: React.FC<TaskCardProps> = ({ task, onClick }) => {
-  const { tenantUsers, moveTaskStatus, activeTenant, isViewer, currentUser } = useWorkspace();
+  const { tenantUsers, moveTaskStatus, activeTenant, isViewer, currentUser, teams } = useWorkspace();
+  const teamName = teams.find(t => t.id === task.teamId)?.name;
   const [showStatusMenu, setShowStatusMenu] = useState(false);
 
   const assignee = tenantUsers.find(u => u.id === task.assigneeId);
@@ -119,6 +120,12 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, onClick }) => {
       <h3 className={`text-xs font-semibold line-clamp-2 leading-relaxed mb-2.5 ${isUrgent ? 'text-rose-200 group-hover:text-rose-100' : 'text-slate-100 group-hover:text-white'}`}>
         {task.title}
       </h3>
+
+      {teamName && (
+        <div className="mb-2">
+          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md border bg-violet-500/15 text-violet-200 border-violet-500/40">{teamName}</span>
+        </div>
+      )}
 
       {/* Deadline / backlog alerts */}
       {(due || backlogAlert) && (

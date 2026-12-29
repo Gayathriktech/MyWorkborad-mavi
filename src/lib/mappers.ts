@@ -79,6 +79,7 @@ export const toTask = (r: any): Task => ({
   dueDate: r.due_date || '',
   subtasks: r.subtasks || [],
   comments: r.comments || [],
+  teamId: r.team_id || undefined,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
@@ -101,6 +102,7 @@ export const fromTask = (t: Partial<Task>) => {
   if (t.dueDate !== undefined) row.due_date = t.dueDate || null;
   if (t.subtasks !== undefined) row.subtasks = t.subtasks;
   if (t.comments !== undefined) row.comments = t.comments;
+  if (t.teamId !== undefined) row.team_id = t.teamId || null;
   return row;
 };
 

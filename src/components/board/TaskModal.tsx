@@ -52,7 +52,13 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
   // A new task can't start as Done.
   const [status, setStatus] = useState<TaskStatus>(task?.status || (initialStatus === 'done' || initialStatus === 'blocked' ? 'todo' : initialStatus));
   const [priority, setPriority] = useState<TaskPriority>(task?.priority || 'medium');
-  const [assigneeId, setAssigneeId] = useState(task?.assigneeId || currentUser?.id || tenantUsers[0]?.id || '');
+  // Team / Department: defaults to the task's team, else its project's team.
+  const startProject = tenantProjects.find(p => p.id === (task?.projectId || activeProject.id));
+  const [teamId, setTeamId] = useState<string>(task?.teamId ?? startProject?.teamId ?? '');
+  const startTeam = teams.find(t => t.id === (task?.teamId ?? startProject?.teamId));
+  const defaultAssignee = task?.assigneeId
+    || (startTeam ? (startTeam.memberIds.includes(currentUser?.id || '') ? currentUser!.id : '') : currentUser?.id || '');
+  const [assigneeId, setAssigneeId] = useState(defaultAssignee);
   const [storyPoints, setStoryPoints] = useState(task?.storyPoints || 3);
   const [sprintId, setSprintId] = useState(task?.sprintId || activeSprint?.id || '');
   const [dueDate, setDueDate] = useState(
@@ -76,7 +82,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
   // Workload: open story points of the chosen person, including this task.
   const limit = activeTenant.maxPointsPerPerson ?? 5;
   const project = tenantProjects.find(p => p.id === (task?.projectId || activeProject.id));
-  const projectTeam = teams.find(t => t.id === project?.teamId);
+  const projectTeam = teams.find(t => t.id === teamId); // the chosen Team / Department
+  void project;
   const pointsAfter = (userId: string) => {
     const counted = task && task.assigneeId === userId && task.status !== 'done' ? task.storyPoints || 0 : 0;
     return openPointsFor(userId) - counted + (status === 'done' ? 0 : Number(storyPoints) || 0);
@@ -89,8 +96,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
   const blocked = overloaded && !sameAsBefore;
   // People sorted from least to most open work; anyone this task would overload can't be picked.
   const byLoad = (list: typeof tenantUsers) => [...list].sort((a, b) => openPointsFor(a.id) - openPointsFor(b.id) || a.name.localeCompare(b.name));
-  const teamPeople = byLoad(projectTeam ? tenantUsers.filter(u => projectTeam.memberIds.includes(u.id)) : tenantUsers);
-  const otherPeople = byLoad(projectTeam ? tenantUsers.filter(u => !projectTeam.memberIds.includes(u.id)) : []);
+  // With a team chosen, only its members can be picked (plus whoever already has the task).
+  const teamPeople = byLoad(projectTeam ? tenantUsers.filter(u => projectTeam.memberIds.includes(u.id) || u.id === task?.assigneeId) : tenantUsers);
   const isFull = (u: typeof tenantUsers[number]) => u.id !== task?.assigneeId && pointsAfter(u.id) > limit;
   const personOption = (u: typeof tenantUsers[number]) => (
     <option key={u.id} value={u.id} disabled={isFull(u)}>
@@ -119,7 +126,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
         sprintId, // '' = backlog (cleared in the database)
         dueDate,
         tags: parsedTags,
-        clientRef: clientRef || undefined,
+        teamId: teamId || '',
       });
       onClose();
     } else {
@@ -136,7 +143,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
         tags: parsedTags,
         subtasks: [],
         comments: [],
-        clientRef: clientRef || undefined,
+        teamId: teamId || undefined,
       });
       onClose();
     }
@@ -279,17 +286,11 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
                 onChange={(e) => setAssigneeId(e.target.value)}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
               >
+                <option value="">Unassigned</option>
                 {projectTeam ? (
-                  <>
-                    <optgroup label={`${projectTeam.name} team`}>
-                      {teamPeople.map(personOption)}
-                    </optgroup>
-                    {otherPeople.length > 0 && (
-                      <optgroup label="Other people">
-                        {otherPeople.map(personOption)}
-                      </optgroup>
-                    )}
-                  </>
+                  <optgroup label={`${projectTeam.name} members`}>
+                    {teamPeople.map(personOption)}
+                  </optgroup>
                 ) : (
                   teamPeople.map(personOption)
                 )}
@@ -319,8 +320,26 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
             </div>
           )}
 
-          {/* Sprint, Due Date */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Team / Department, Sprint, Due Date */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">
+                Team / Department
+              </label>
+              <select
+                value={teamId}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setTeamId(next);
+                  const t = teams.find(x => x.id === next);
+                  if (t && assigneeId && !t.memberIds.includes(assigneeId)) setAssigneeId('');
+                }}
+                className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              >
+                <option value="">No team (everyone)</option>
+                {teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </div>
             <div>
               <label className="block text-xs font-semibold text-slate-400 mb-1">
                 Sprint

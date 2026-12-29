@@ -14,7 +14,7 @@ import {
 
 export const TableView: React.FC = () => {
   const { projectTasks, tenantUsers, moveTaskStatus, activeTenant,
-    isViewer,
+    isViewer, teams,
     currentUser,
   } = useWorkspace();
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
@@ -54,10 +54,11 @@ export const TableView: React.FC = () => {
       const txt = `${String(dt.getDate()).padStart(2, '0')}-${dt.toLocaleString('en-GB', { month: 'short' })}-${dt.getFullYear()}`;
       return `="${txt}"`;
     };
-    const headers = ['Key', 'Title', 'Status', 'Priority', 'Story Points', 'Assignee', 'Due Date'];
+    const headers = ['Key', 'Title', 'Status', 'Priority', 'Story Points', 'Team', 'Assignee', 'Due Date'];
     const rows = filteredTasks.map(t => {
       const assignee = tenantUsers.find(u => u.id === t.assigneeId)?.name || 'Unassigned';
-      return [q(t.key), q(t.title), q(t.status), q(t.priority), t.storyPoints, q(assignee), dateText(t.dueDate)].join(',');
+      const team = teams.find(x => x.id === t.teamId)?.name || '';
+      return [q(t.key), q(t.title), q(t.status), q(t.priority), t.storyPoints, q(team), q(assignee), dateText(t.dueDate)].join(',');
     });
     // The BOM makes Excel read names in any language correctly.
     const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
@@ -112,6 +113,7 @@ export const TableView: React.FC = () => {
                 <div className="flex items-center gap-1">Priority <ArrowUpDown size={11} /></div>
               </th>
               <th className="py-3 px-4">Story Pts</th>
+              <th className="py-3 px-4">Team</th>
               <th className="py-3 px-4">Assignee</th>
               <th className="py-3 px-4 cursor-pointer" onClick={() => handleSort('dueDate')}>
                 <div className="flex items-center gap-1">Due Date <ArrowUpDown size={11} /></div>
@@ -162,6 +164,9 @@ export const TableView: React.FC = () => {
                   </td>
                   <td className="py-3 px-4 font-mono">
                     {task.storyPoints}
+                  </td>
+                  <td className="py-3 px-4 text-violet-300 whitespace-nowrap">
+                    {teams.find(x => x.id === task.teamId)?.name || <span className="text-slate-600">—</span>}
                   </td>
                   <td className="py-3 px-4">
                     {assignee ? (

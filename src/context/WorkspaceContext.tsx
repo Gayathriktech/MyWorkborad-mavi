@@ -782,6 +782,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ...fromTask({ ...t, tenantId: tenant.id }),
         assignee_id: person(t.assigneeId), reporter_id: person(t.reporterId),
         sprint_id: t.sprintId && sprintIds.has(t.sprintId) ? t.sprintId : null,
+        team_id: t.teamId && teamIds.has(t.teamId) ? t.teamId : null,
         created_at: t.createdAt, updated_at: t.updatedAt,
       })));
       const meetings: MeetingNote[] = data.meetings || [];
