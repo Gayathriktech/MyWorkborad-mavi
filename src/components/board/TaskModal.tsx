@@ -83,13 +83,25 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
   };
   const assigneePoints = assigneeId ? pointsAfter(assigneeId) : 0;
   const overloaded = !isViewer && !!assigneeId && assigneePoints > limit;
-  const teamPeople = projectTeam ? tenantUsers.filter(u => projectTeam.memberIds.includes(u.id)) : tenantUsers;
-  const otherPeople = projectTeam ? tenantUsers.filter(u => !projectTeam.memberIds.includes(u.id)) : [];
-  const personLabel = (u: typeof tenantUsers[number]) => `${u.name} (${u.role}) · ${openPointsFor(u.id)} pts open`;
+  // The assignment would push this person over the limit. Keeping the person already
+  // on the task with the same points is allowed (nothing new is added to them).
+  const sameAsBefore = !!task && task.assigneeId === assigneeId && (task.storyPoints || 0) >= (Number(storyPoints) || 0);
+  const blocked = overloaded && !sameAsBefore;
+  // People sorted from least to most open work; anyone this task would overload can't be picked.
+  const byLoad = (list: typeof tenantUsers) => [...list].sort((a, b) => openPointsFor(a.id) - openPointsFor(b.id) || a.name.localeCompare(b.name));
+  const teamPeople = byLoad(projectTeam ? tenantUsers.filter(u => projectTeam.memberIds.includes(u.id)) : tenantUsers);
+  const otherPeople = byLoad(projectTeam ? tenantUsers.filter(u => !projectTeam.memberIds.includes(u.id)) : []);
+  const isFull = (u: typeof tenantUsers[number]) => u.id !== task?.assigneeId && pointsAfter(u.id) > limit;
+  const personOption = (u: typeof tenantUsers[number]) => (
+    <option key={u.id} value={u.id} disabled={isFull(u)}>
+      {u.name} · {openPointsFor(u.id)} pts{isFull(u) ? ' (full)' : ''}
+    </option>
+  );
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
+    if (blocked) return; // the warning above explains why
 
     const parsedTags = tagsStr
       .split(',')
@@ -269,16 +281,16 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
                 {projectTeam ? (
                   <>
                     <optgroup label={`${projectTeam.name} team`}>
-                      {teamPeople.map(u => <option key={u.id} value={u.id}>{personLabel(u)}</option>)}
+                      {teamPeople.map(personOption)}
                     </optgroup>
                     {otherPeople.length > 0 && (
                       <optgroup label="Other people">
-                        {otherPeople.map(u => <option key={u.id} value={u.id}>{personLabel(u)}</option>)}
+                        {otherPeople.map(personOption)}
                       </optgroup>
                     )}
                   </>
                 ) : (
-                  tenantUsers.map(u => <option key={u.id} value={u.id}>{personLabel(u)}</option>)
+                  teamPeople.map(personOption)
                 )}
               </select>
             </div>
@@ -301,7 +313,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
           {overloaded && (
             <div className="p-3 rounded-xl bg-red-950/40 border border-red-800/60 text-xs text-red-200">
               <span className="font-semibold">{tenantUsers.find(u => u.id === assigneeId)?.name || 'This person'} is overloaded:</span>{' '}
-              {assigneePoints} open story points with this task (limit {limit}). Consider giving it to someone with less work.
+              {assigneePoints} open story points with this task (limit {limit}).{' '}
+              {blocked ? 'Choose someone with less work, lower the story points, or leave it unassigned.' : 'Finish some of their work before giving them more.'}
             </div>
           )}
 
@@ -499,7 +512,9 @@ export const TaskModal: React.FC<TaskModalProps> = ({ task, initialStatus = 'tod
             </button>
             {!isViewer && <button
               type="submit"
-              className="px-5 py-2 rounded-xl text-xs font-semibold text-white shadow-lg transition-all hover:opacity-90"
+              disabled={blocked}
+              title={blocked ? 'This person already has too much work' : undefined}
+              className="px-5 py-2 rounded-xl text-xs font-semibold text-white shadow-lg transition-all hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
               style={{
                 background: `linear-gradient(135deg, ${activeTenant.primaryColor}, ${activeTenant.accentColor || activeTenant.primaryColor})`,
               }}

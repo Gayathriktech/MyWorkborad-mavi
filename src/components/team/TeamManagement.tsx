@@ -116,6 +116,12 @@ export const TeamManagement: React.FC = () => {
 
   const leaders = tenantUsers.filter(u => u.role !== 'user');
 
+  // Reassign: open story points per person, least busy first.
+  const openPts = (id: string) => tenantTasks.filter(t => t.assigneeId === id && t.status !== 'done').reduce((s, t) => s + (t.storyPoints || 0), 0);
+  const peopleByLoad = [...tenantUsers].sort((a, b) => openPts(a.id) - openPts(b.id) || a.name.localeCompare(b.name));
+  const movingPts = fromUserId ? openPts(fromUserId) : 0;
+  const wouldOverload = (id: string) => openPts(id) + movingPts > limit;
+
   // Admin sees everyone; a Team Lead sees the people in their team(s).
   const myTeamMemberIds = new Set(myTeams.flatMap(t => t.memberIds));
   const visiblePeople = isAdmin ? tenantUsers : tenantUsers.filter(u => myTeamMemberIds.has(u.id) || u.id === currentUser?.id);
@@ -256,22 +262,27 @@ export const TeamManagement: React.FC = () => {
       )}
 
       {panel === 'reassign' && isAdmin && (
-        <form onSubmit={e => { e.preventDefault(); if (fromUserId && toUserId && fromUserId !== toUserId) { reassignAllTasks(fromUserId, toUserId); setPanel('none'); } }}
+        <form onSubmit={e => { e.preventDefault(); if (fromUserId && toUserId && fromUserId !== toUserId && !wouldOverload(toUserId)) { reassignAllTasks(fromUserId, toUserId); setPanel('none'); } }}
           className="p-4 rounded-2xl bg-slate-900 border border-slate-700 space-y-3 max-w-lg">
           <h3 className="text-sm font-bold text-white flex items-center gap-2"><ArrowRightLeft size={16} className="text-amber-400" /> Move all tasks from one person to another</h3>
+          <p className="text-[11px] text-slate-400">People are listed from least to most open story points. Anyone who would go over {limit} points can't be picked.</p>
           <div className="grid grid-cols-2 gap-3">
             <select value={fromUserId} onChange={e => { setFromUserId(e.target.value); if (e.target.value === toUserId) setToUserId(''); }} className={field}>
               <option value="">From…</option>
-              {tenantUsers.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+              {peopleByLoad.map(u => <option key={u.id} value={u.id}>{u.name} · {openPts(u.id)} pts</option>)}
             </select>
             <select value={toUserId} onChange={e => setToUserId(e.target.value)} className={field}>
               <option value="">To…</option>
-              {tenantUsers.filter(u => u.id !== fromUserId).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+              {peopleByLoad.filter(u => u.id !== fromUserId).map(u => (
+                <option key={u.id} value={u.id} disabled={wouldOverload(u.id)}>
+                  {u.name} · {openPts(u.id)} pts{wouldOverload(u.id) ? ' (would be over the limit)' : ''}
+                </option>
+              ))}
             </select>
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setPanel('none')} className="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
-            <button disabled={!fromUserId || !toUserId || fromUserId === toUserId} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-amber-600 hover:bg-amber-500 disabled:opacity-50">Move tasks</button>
+            <button disabled={!fromUserId || !toUserId || fromUserId === toUserId || wouldOverload(toUserId)} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-amber-600 hover:bg-amber-500 disabled:opacity-50">Move tasks</button>
           </div>
         </form>
       )}
