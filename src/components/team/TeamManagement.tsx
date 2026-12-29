@@ -201,216 +201,222 @@ export const TeamManagement: React.FC = () => {
         </div>
       </div>
 
-      {panel === 'invite' && isAdmin && (
-        <form onSubmit={handleInvite} className="p-5 rounded-2xl bg-slate-900 border border-slate-700 space-y-3 max-w-xl">
-          <h3 className="text-sm font-bold text-white flex items-center gap-2"><Mail size={16} className="text-indigo-400" /> Add someone to {activeTenant.name}</h3>
-          <p className="text-[11px] text-slate-400">They only see what their role allows.</p>
-          <div className="grid grid-cols-2 gap-3">
-            <div><label className="block text-xs text-slate-400 mb-1">Full name</label><input required value={name} onChange={e => setName(e.target.value)} className={field} /></div>
-            <div><label className="block text-xs text-slate-400 mb-1">Email</label><input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={`name@${activeTenant.domain}`} className={field} /></div>
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Role</label>
-              <select value={role} onChange={e => setRole(e.target.value as UserRole)} className={field}>
-                <option value="user">User</option>
-                <option value="lead">Team Lead</option>
-                <option value="admin">Admin</option>
-              </select>
-            </div>
-            <div><label className="block text-xs text-slate-400 mb-1">Department</label><input value={department} onChange={e => setDepartment(e.target.value)} placeholder="e.g. Science" className={field} /></div>
-            <div><label className="block text-xs text-slate-400 mb-1">Title</label><input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Teacher" className={field} /></div>
-          </div>
-          <div className="rounded-xl border border-slate-700 p-3 space-y-2">
-            <label className="flex items-center gap-2 text-xs text-white">
-              <input type="radio" checked={usePassword} onChange={() => setUsePassword(true)} className="accent-indigo-500" />
-              Set a temporary password now (no email; you share it with them)
-            </label>
-            {usePassword && (
-              <input type="text" value={tempPassword} onChange={e => setTempPassword(e.target.value)} placeholder="Temporary password, 8+ characters" minLength={8} required className={field} autoComplete="off" />
-            )}
-            <label className="flex items-center gap-2 text-xs text-white">
-              <input type="radio" checked={!usePassword} onChange={() => setUsePassword(false)} className="accent-indigo-500" />
-              Send an invite email (limited to a few per hour)
-            </label>
-          </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={() => setPanel('none')} className="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
-            <button disabled={busy} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60">{busy ? 'Saving…' : usePassword ? 'Add person' : 'Send invite'}</button>
-          </div>
-        </form>
-      )}
-
-      {panel === 'project' && (
-        <form onSubmit={handleCreateProject} className="p-5 rounded-2xl bg-slate-900 border border-slate-700 space-y-3 max-w-xl">
-          <h3 className="text-sm font-bold text-white flex items-center gap-2"><FolderPlus size={16} className="text-cyan-400" /> New project</h3>
-          <p className="text-[11px] text-slate-400">You'll be its lead. Then tick who can see it in the table below.</p>
-          <div><label className="block text-xs text-slate-400 mb-1">Name</label><input required value={projName} onChange={e => setProjName(e.target.value)} placeholder="e.g. Class 10 Science" className={field} /></div>
-          <div><label className="block text-xs text-slate-400 mb-1">Description</label><input value={projDesc} onChange={e => setProjDesc(e.target.value)} className={field} /></div>
-          {(isAdmin ? teams : myTeams).length > 0 && (
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Team</label>
-              <select value={projTeam} onChange={e => setProjTeam(e.target.value)} className={field}>
-                {isAdmin && <option value="">No team</option>}
-                {!isAdmin && <option value="">Choose your team…</option>}
-                {(isAdmin ? teams : myTeams).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
-            </div>
-          )}
-          <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={() => setPanel('none')} className="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
-            <button disabled={busy} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-cyan-700 hover:bg-cyan-600 disabled:opacity-60">Create project</button>
-          </div>
-        </form>
-      )}
-
-      {panel === 'reassign' && isAdmin && (
-        <form onSubmit={async e => {
-            e.preventDefault();
-            if (!fromUserId || !toUserId || fromUserId === toUserId || !pickedTasks.length || wouldOverload(toUserId)) return;
-            if (await reassignTasks(pickedTasks, toUserId)) { setPanel('none'); setPickedTasks([]); setFromUserId(''); setToUserId(''); }
-          }}
-          className="p-4 rounded-2xl bg-slate-900 border border-slate-700 space-y-3 max-w-xl">
-          <h3 className="text-sm font-bold text-white flex items-center gap-2"><ArrowRightLeft size={16} className="text-amber-400" /> Move tasks from one person to another</h3>
-          <p className="text-[11px] text-slate-400">Pick a person, tick the tasks to move, then pick who gets them. People are listed from least to most open story points; anyone who would go over {limit} points can't be picked.</p>
-          <div className="grid grid-cols-2 gap-3">
-            <select value={fromUserId} onChange={e => { setFromUserId(e.target.value); setPickedTasks([]); if (e.target.value === toUserId) setToUserId(''); }} className={field}>
-              <option value="">From…</option>
-              {peopleByLoad.map(u => <option key={u.id} value={u.id}>{u.name} · {openPts(u.id)} pts</option>)}
-            </select>
-            <select value={toUserId} onChange={e => setToUserId(e.target.value)} className={field}>
-              <option value="">To…</option>
-              {peopleByLoad.filter(u => u.id !== fromUserId).map(u => (
-                <option key={u.id} value={u.id} disabled={wouldOverload(u.id)}>
-                  {u.name} · {openPts(u.id)} pts{wouldOverload(u.id) ? ' (would be over the limit)' : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-          {fromUserId && (
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60">
-              <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800 text-[11px] text-slate-400">
-                <span>{fromTasks.length ? `${pickedTasks.length} of ${fromTasks.length} task(s) selected · ${movingPts} pts` : 'This person has no unfinished tasks.'}</span>
-                {fromTasks.length > 0 && (
-                  <button type="button" className="text-indigo-300 hover:text-white"
-                    onClick={() => setPickedTasks(pickedTasks.length === fromTasks.length ? [] : fromTasks.map(t => t.id))}>
-                    {pickedTasks.length === fromTasks.length ? 'Clear' : 'Select all'}
-                  </button>
+      {/* Open form on the left, Teams on the right (side by side on wide screens) */}
+      <div className={panel !== 'none' ? 'grid grid-cols-1 xl:grid-cols-2 gap-6 items-start' : ''}>
+        {panel !== 'none' && (
+          <div className="space-y-4 min-w-0">
+          {panel === 'invite' && isAdmin && (
+            <form onSubmit={handleInvite} className="p-5 rounded-2xl bg-slate-900 border border-slate-700 space-y-3 max-w-xl">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2"><Mail size={16} className="text-indigo-400" /> Add someone to {activeTenant.name}</h3>
+              <p className="text-[11px] text-slate-400">They only see what their role allows.</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div><label className="block text-xs text-slate-400 mb-1">Full name</label><input required value={name} onChange={e => setName(e.target.value)} className={field} /></div>
+                <div><label className="block text-xs text-slate-400 mb-1">Email</label><input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={`name@${activeTenant.domain}`} className={field} /></div>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Role</label>
+                  <select value={role} onChange={e => setRole(e.target.value as UserRole)} className={field}>
+                    <option value="user">User</option>
+                    <option value="lead">Team Lead</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
+                <div><label className="block text-xs text-slate-400 mb-1">Department</label><input value={department} onChange={e => setDepartment(e.target.value)} placeholder="e.g. Science" className={field} /></div>
+                <div><label className="block text-xs text-slate-400 mb-1">Title</label><input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Teacher" className={field} /></div>
+              </div>
+              <div className="rounded-xl border border-slate-700 p-3 space-y-2">
+                <label className="flex items-center gap-2 text-xs text-white">
+                  <input type="radio" checked={usePassword} onChange={() => setUsePassword(true)} className="accent-indigo-500" />
+                  Set a temporary password now (no email; you share it with them)
+                </label>
+                {usePassword && (
+                  <input type="text" value={tempPassword} onChange={e => setTempPassword(e.target.value)} placeholder="Temporary password, 8+ characters" minLength={8} required className={field} autoComplete="off" />
                 )}
+                <label className="flex items-center gap-2 text-xs text-white">
+                  <input type="radio" checked={!usePassword} onChange={() => setUsePassword(false)} className="accent-indigo-500" />
+                  Send an invite email (limited to a few per hour)
+                </label>
               </div>
-              <div className="max-h-56 overflow-y-auto divide-y divide-slate-800">
-                {fromTasks.map(t => (
-                  <label key={t.id} className="flex items-center gap-3 px-3 py-2 text-xs cursor-pointer hover:bg-slate-900">
-                    <input type="checkbox" className="accent-indigo-500 w-4 h-4" checked={pickedTasks.includes(t.id)}
-                      onChange={e => setPickedTasks(prev => e.target.checked ? [...prev, t.id] : prev.filter(id => id !== t.id))} />
-                    <span className="font-mono text-slate-400 shrink-0">{t.key}</span>
-                    <span className="text-slate-200 truncate flex-1">{t.title}</span>
-                    <span className="text-[10px] text-slate-500 shrink-0">{tenantProjects.find(p => p.id === t.projectId)?.name}</span>
-                    <span className="w-6 h-5 rounded-md bg-slate-800 text-[10px] flex items-center justify-center font-mono text-slate-300 shrink-0">{t.storyPoints}</span>
-                  </label>
-                ))}
+              <div className="flex justify-end gap-2 pt-1">
+                <button type="button" onClick={() => setPanel('none')} className="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
+                <button disabled={busy} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60">{busy ? 'Saving…' : usePassword ? 'Add person' : 'Send invite'}</button>
               </div>
-            </div>
+            </form>
           )}
-          {toUserId && wouldOverload(toUserId) && (
-            <p className="text-[11px] text-red-300">{tenantUsers.find(u => u.id === toUserId)?.name} would have {openPts(toUserId) + movingPts} pts (limit {limit}). Untick some tasks or pick someone else.</p>
+  
+          {panel === 'project' && (
+            <form onSubmit={handleCreateProject} className="p-5 rounded-2xl bg-slate-900 border border-slate-700 space-y-3 max-w-xl">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2"><FolderPlus size={16} className="text-cyan-400" /> New project</h3>
+              <p className="text-[11px] text-slate-400">You'll be its lead. Then tick who can see it in the table below.</p>
+              <div><label className="block text-xs text-slate-400 mb-1">Name</label><input required value={projName} onChange={e => setProjName(e.target.value)} placeholder="e.g. Class 10 Science" className={field} /></div>
+              <div><label className="block text-xs text-slate-400 mb-1">Description</label><input value={projDesc} onChange={e => setProjDesc(e.target.value)} className={field} /></div>
+              {(isAdmin ? teams : myTeams).length > 0 && (
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Team</label>
+                  <select value={projTeam} onChange={e => setProjTeam(e.target.value)} className={field}>
+                    {isAdmin && <option value="">No team</option>}
+                    {!isAdmin && <option value="">Choose your team…</option>}
+                    {(isAdmin ? teams : myTeams).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  </select>
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-1">
+                <button type="button" onClick={() => setPanel('none')} className="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
+                <button disabled={busy} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-cyan-700 hover:bg-cyan-600 disabled:opacity-60">Create project</button>
+              </div>
+            </form>
           )}
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => { setPanel('none'); setPickedTasks([]); }} className="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
-            <button disabled={!fromUserId || !toUserId || fromUserId === toUserId || !pickedTasks.length || wouldOverload(toUserId)} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-amber-600 hover:bg-amber-500 disabled:opacity-50">
-              Move {pickedTasks.length || ''} task{pickedTasks.length === 1 ? '' : 's'}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {panel === 'team' && isAdmin && (
-        <form onSubmit={handleCreateTeam} className="p-5 rounded-2xl bg-slate-900 border border-slate-700 space-y-3 max-w-xl">
-          <h3 className="text-sm font-bold text-white flex items-center gap-2"><Layers size={16} className="text-violet-400" /> New team</h3>
-          <p className="text-[11px] text-slate-400">For example Sales, Administration or Class 10. Each team has its own projects, so its work doesn't mix with other teams.</p>
-          <div className="grid grid-cols-2 gap-3">
-            <div><label className="block text-xs text-slate-400 mb-1">Team name</label><input required value={teamName} onChange={e => setTeamName(e.target.value)} placeholder="e.g. Sales" className={field} /></div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Team Lead</label>
-              <select value={teamLead} onChange={e => setTeamLead(e.target.value)} className={field}>
-                <option value="">Choose later</option>
-                {leaders.map(u => <option key={u.id} value={u.id}>{u.name} ({roleLabel(u.role)})</option>)}
-              </select>
-            </div>
-          </div>
-          <p className="text-[10px] text-slate-500">Only people with the Team Lead or Admin role can lead a team. Change someone's role in "People & workload" below.</p>
-          <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={() => setPanel('none')} className="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
-            <button disabled={busy} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-violet-700 hover:bg-violet-600 disabled:opacity-60">Create team</button>
-          </div>
-        </form>
-      )}
-
-      {/* Teams */}
-      {(isAdmin || myTeams.length > 0) && (
-        <div className="space-y-3">
-          <h3 className="text-sm font-bold text-white flex items-center gap-2"><Layers size={16} className="text-violet-400" /> {isAdmin ? 'Teams' : 'My team'}</h3>
-          {(isAdmin ? teams : myTeams).length === 0 ? (
-            <p className="text-xs text-slate-400">No teams yet. Click <b>New team</b> to create one, e.g. Sales or Administration.</p>
-          ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {(isAdmin ? teams : myTeams).map(t => {
-                const teamProjects = tenantProjects.filter(p => p.teamId === t.id);
-                return (
-                  <div key={t.id} className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-sm font-bold text-white">{t.name}</div>
-                        <div className="text-[11px] text-slate-400">{t.memberIds.length} people · {teamProjects.length} project{teamProjects.length === 1 ? '' : 's'}</div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {isAdmin ? (
-                          <select value={t.leadId || ''} onChange={e => updateTeam(t.id, { leadId: e.target.value })} className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-200" title="Team Lead">
-                            <option value="">No lead</option>
-                            {leaders.map(u => <option key={u.id} value={u.id}>Lead: {u.name}</option>)}
-                          </select>
-                        ) : (
-                          <span className="text-[11px] text-blue-300">You lead this team</span>
-                        )}
-                        {isAdmin && (
-                          <button type="button" onClick={() => removeTeam(t.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 bg-slate-800 hover:bg-red-950/40 border border-slate-700" title="Delete team" aria-label={`Delete team ${t.name}`}>
-                            <Trash2 size={13} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    {teamProjects.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {teamProjects.map(p => <span key={p.id} className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">{p.name}</span>)}
-                      </div>
+  
+          {panel === 'reassign' && isAdmin && (
+            <form onSubmit={async e => {
+                e.preventDefault();
+                if (!fromUserId || !toUserId || fromUserId === toUserId || !pickedTasks.length || wouldOverload(toUserId)) return;
+                if (await reassignTasks(pickedTasks, toUserId)) { setPanel('none'); setPickedTasks([]); setFromUserId(''); setToUserId(''); }
+              }}
+              className="p-4 rounded-2xl bg-slate-900 border border-slate-700 space-y-3 max-w-xl">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2"><ArrowRightLeft size={16} className="text-amber-400" /> Move tasks from one person to another</h3>
+              <p className="text-[11px] text-slate-400">Pick a person, tick the tasks to move, then pick who gets them. People are listed from least to most open story points; anyone who would go over {limit} points can't be picked.</p>
+              <div className="grid grid-cols-2 gap-3">
+                <select value={fromUserId} onChange={e => { setFromUserId(e.target.value); setPickedTasks([]); if (e.target.value === toUserId) setToUserId(''); }} className={field}>
+                  <option value="">From…</option>
+                  {peopleByLoad.map(u => <option key={u.id} value={u.id}>{u.name} · {openPts(u.id)} pts</option>)}
+                </select>
+                <select value={toUserId} onChange={e => setToUserId(e.target.value)} className={field}>
+                  <option value="">To…</option>
+                  {peopleByLoad.filter(u => u.id !== fromUserId).map(u => (
+                    <option key={u.id} value={u.id} disabled={wouldOverload(u.id)}>
+                      {u.name} · {openPts(u.id)} pts{wouldOverload(u.id) ? ' (would be over the limit)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {fromUserId && (
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60">
+                  <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800 text-[11px] text-slate-400">
+                    <span>{fromTasks.length ? `${pickedTasks.length} of ${fromTasks.length} task(s) selected · ${movingPts} pts` : 'This person has no unfinished tasks.'}</span>
+                    {fromTasks.length > 0 && (
+                      <button type="button" className="text-indigo-300 hover:text-white"
+                        onClick={() => setPickedTasks(pickedTasks.length === fromTasks.length ? [] : fromTasks.map(t => t.id))}>
+                        {pickedTasks.length === fromTasks.length ? 'Clear' : 'Select all'}
+                      </button>
                     )}
-                    <div>
-                      <div className="text-[10px] uppercase tracking-wider text-slate-500 mb-1.5">{isAdmin ? 'Members (click to add or remove)' : 'Members'}</div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {(isAdmin ? tenantUsers : tenantUsers.filter(u => t.memberIds.includes(u.id))).map(u => {
-                          const inTeam = t.memberIds.includes(u.id);
-                          return (
-                            <button
-                              key={u.id}
-                              type="button"
-                              disabled={!isAdmin || u.id === t.leadId}
-                              onClick={() => setTeamMember(t.id, u.id, !inTeam)}
-                              className={`px-2.5 py-1 rounded-full text-[11px] border transition-colors ${inTeam ? 'bg-violet-600/30 border-violet-500/60 text-violet-100' : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-white'} disabled:cursor-default`}
-                              title={u.id === t.leadId ? 'Team Lead' : inTeam ? 'Remove from team' : 'Add to team'}
-                            >
-                              {inTeam ? '✓ ' : ''}{u.name}{u.id === t.leadId ? ' (lead)' : ''}
+                  </div>
+                  <div className="max-h-56 overflow-y-auto divide-y divide-slate-800">
+                    {fromTasks.map(t => (
+                      <label key={t.id} className="flex items-center gap-3 px-3 py-2 text-xs cursor-pointer hover:bg-slate-900">
+                        <input type="checkbox" className="accent-indigo-500 w-4 h-4" checked={pickedTasks.includes(t.id)}
+                          onChange={e => setPickedTasks(prev => e.target.checked ? [...prev, t.id] : prev.filter(id => id !== t.id))} />
+                        <span className="font-mono text-slate-400 shrink-0">{t.key}</span>
+                        <span className="text-slate-200 truncate flex-1">{t.title}</span>
+                        <span className="text-[10px] text-slate-500 shrink-0">{tenantProjects.find(p => p.id === t.projectId)?.name}</span>
+                        <span className="w-6 h-5 rounded-md bg-slate-800 text-[10px] flex items-center justify-center font-mono text-slate-300 shrink-0">{t.storyPoints}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {toUserId && wouldOverload(toUserId) && (
+                <p className="text-[11px] text-red-300">{tenantUsers.find(u => u.id === toUserId)?.name} would have {openPts(toUserId) + movingPts} pts (limit {limit}). Untick some tasks or pick someone else.</p>
+              )}
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => { setPanel('none'); setPickedTasks([]); }} className="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
+                <button disabled={!fromUserId || !toUserId || fromUserId === toUserId || !pickedTasks.length || wouldOverload(toUserId)} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-amber-600 hover:bg-amber-500 disabled:opacity-50">
+                  Move {pickedTasks.length || ''} task{pickedTasks.length === 1 ? '' : 's'}
+                </button>
+              </div>
+            </form>
+          )}
+  
+          {panel === 'team' && isAdmin && (
+            <form onSubmit={handleCreateTeam} className="p-5 rounded-2xl bg-slate-900 border border-slate-700 space-y-3 max-w-xl">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2"><Layers size={16} className="text-violet-400" /> New team</h3>
+              <p className="text-[11px] text-slate-400">For example Sales, Administration or Class 10. Each team has its own projects, so its work doesn't mix with other teams.</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div><label className="block text-xs text-slate-400 mb-1">Team name</label><input required value={teamName} onChange={e => setTeamName(e.target.value)} placeholder="e.g. Sales" className={field} /></div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">Team Lead</label>
+                  <select value={teamLead} onChange={e => setTeamLead(e.target.value)} className={field}>
+                    <option value="">Choose later</option>
+                    {leaders.map(u => <option key={u.id} value={u.id}>{u.name} ({roleLabel(u.role)})</option>)}
+                  </select>
+                </div>
+              </div>
+              <p className="text-[10px] text-slate-500">Only people with the Team Lead or Admin role can lead a team. Change someone's role in "People & workload" below.</p>
+              <div className="flex justify-end gap-2 pt-1">
+                <button type="button" onClick={() => setPanel('none')} className="px-3 py-1.5 text-xs text-slate-400 hover:text-white">Cancel</button>
+                <button disabled={busy} className="px-4 py-1.5 rounded-lg text-xs font-semibold text-white bg-violet-700 hover:bg-violet-600 disabled:opacity-60">Create team</button>
+              </div>
+            </form>
+          )}
+          </div>
+        )}
+        {/* Teams */}
+        {(isAdmin || myTeams.length > 0) && (
+          <div className="space-y-3">
+            <h3 className="text-sm font-bold text-white flex items-center gap-2"><Layers size={16} className="text-violet-400" /> {isAdmin ? 'Teams' : 'My team'}</h3>
+            {(isAdmin ? teams : myTeams).length === 0 ? (
+              <p className="text-xs text-slate-400">No teams yet. Click <b>New team</b> to create one, e.g. Sales or Administration.</p>
+            ) : (
+              <div className={`grid grid-cols-1 gap-4 ${panel !== 'none' ? '' : 'lg:grid-cols-2'}`}>
+                {(isAdmin ? teams : myTeams).map(t => {
+                  const teamProjects = tenantProjects.filter(p => p.teamId === t.id);
+                  return (
+                    <div key={t.id} className="p-4 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-white">{t.name}</div>
+                          <div className="text-[11px] text-slate-400">{t.memberIds.length} people · {teamProjects.length} project{teamProjects.length === 1 ? '' : 's'}</div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {isAdmin ? (
+                            <select value={t.leadId || ''} onChange={e => updateTeam(t.id, { leadId: e.target.value })} className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-200" title="Team Lead">
+                              <option value="">No lead</option>
+                              {leaders.map(u => <option key={u.id} value={u.id}>Lead: {u.name}</option>)}
+                            </select>
+                          ) : (
+                            <span className="text-[11px] text-blue-300">You lead this team</span>
+                          )}
+                          {isAdmin && (
+                            <button type="button" onClick={() => removeTeam(t.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 bg-slate-800 hover:bg-red-950/40 border border-slate-700" title="Delete team" aria-label={`Delete team ${t.name}`}>
+                              <Trash2 size={13} />
                             </button>
-                          );
-                        })}
+                          )}
+                        </div>
+                      </div>
+                      {teamProjects.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {teamProjects.map(p => <span key={p.id} className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">{p.name}</span>)}
+                        </div>
+                      )}
+                      <div>
+                        <div className="text-[10px] uppercase tracking-wider text-slate-500 mb-1.5">{isAdmin ? 'Members (click to add or remove)' : 'Members'}</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(isAdmin ? tenantUsers : tenantUsers.filter(u => t.memberIds.includes(u.id))).map(u => {
+                            const inTeam = t.memberIds.includes(u.id);
+                            return (
+                              <button
+                                key={u.id}
+                                type="button"
+                                disabled={!isAdmin || u.id === t.leadId}
+                                onClick={() => setTeamMember(t.id, u.id, !inTeam)}
+                                className={`px-2.5 py-1 rounded-full text-[11px] border transition-colors ${inTeam ? 'bg-violet-600/30 border-violet-500/60 text-violet-100' : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-white'} disabled:cursor-default`}
+                                title={u.id === t.leadId ? 'Team Lead' : inTeam ? 'Remove from team' : 'Add to team'}
+                              >
+                                {inTeam ? '✓ ' : ''}{u.name}{u.id === t.leadId ? ' (lead)' : ''}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Workload settings */}
       {isAdmin && (
