@@ -1,5 +1,7 @@
 import React, { useRef } from 'react';
 import { useConfirm } from '../common/ConfirmDialog';
+import { sprintProgress } from '../../lib/progress';
+import { todayStr } from '../../lib/deadline';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ActiveView } from '../../types';
 import { 
@@ -55,7 +57,9 @@ export const Sidebar: React.FC = () => {
   // Calculate active sprint progress
   const sprintTasks = activeSprint ? tenantTasks.filter(t => t.sprintId === activeSprint.id) : [];
   const doneSprintTasks = sprintTasks.filter(t => t.status === 'done');
-  const sprintPercent = sprintTasks.length > 0 ? Math.round((doneSprintTasks.length / sprintTasks.length) * 100) : 0;
+  // Progress counts every column: Backlog 0%, To Do 10%, In Progress 40%, Review 70%, Done 100%.
+  const sprintPercent = sprintProgress(sprintTasks);
+  const sprintEnded = !!activeSprint && activeSprint.endDate < todayStr();
 
   return (
     <aside className="w-64 border-r border-slate-800 bg-slate-900/60 backdrop-blur-md flex flex-col justify-between shrink-0 select-none hidden md:flex">
@@ -143,8 +147,10 @@ export const Sidebar: React.FC = () => {
             </div>
 
             <div className="text-[10px] text-slate-400 flex items-center justify-between">
-              <span>Goal: {sprintPercent}%</span>
-              <span>Ends: {activeSprint.endDate}</span>
+              <span title="Backlog 0% · To Do 10% · In Progress 40% · Review 70% · Done 100%">Progress: {sprintPercent}%</span>
+              <span className={sprintEnded ? 'text-rose-400 font-semibold' : ''} title={sprintEnded ? 'The sprint end date has passed. Complete it or change its dates.' : undefined}>
+                {sprintEnded ? 'Ended' : 'Ends'}: {activeSprint.endDate}
+              </span>
             </div>
           </div>
         )}

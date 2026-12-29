@@ -5,6 +5,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { Task, Sprint } from '../../types';
 import { TaskCard } from './TaskCard';
 import { ageInDays, dueState, DUE_STYLE } from '../../lib/deadline';
+import { sprintProgress } from '../../lib/progress';
 import { TaskModal } from './TaskModal';
 import { 
   Flame, 
@@ -328,8 +329,11 @@ export const BacklogView: React.FC = () => {
 
               <div className="pt-1">
                 <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center justify-between">
-                  <span>Tasks ({tasksIn.length}) · {done} done</span>
+                  <span>Tasks ({tasksIn.length}) · {done} done · {sprintProgress(tasksIn)}% progress</span>
                   <span className="font-mono">{points} story points</span>
+                </div>
+                <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden mb-3" title="Backlog 0% · To Do 10% · In Progress 40% · Review 70% · Done 100%">
+                  <div className="h-full rounded-full bg-cyan-500 transition-all duration-500" style={{ width: `${sprintProgress(tasksIn)}%` }} />
                 </div>
                 <div className="space-y-2">
                   {tasksIn.length === 0 ? (
