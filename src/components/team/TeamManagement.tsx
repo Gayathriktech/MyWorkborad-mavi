@@ -260,13 +260,13 @@ export const TeamManagement: React.FC = () => {
           className="p-4 rounded-2xl bg-slate-900 border border-slate-700 space-y-3 max-w-lg">
           <h3 className="text-sm font-bold text-white flex items-center gap-2"><ArrowRightLeft size={16} className="text-amber-400" /> Move all tasks from one person to another</h3>
           <div className="grid grid-cols-2 gap-3">
-            <select value={fromUserId} onChange={e => setFromUserId(e.target.value)} className={field}>
+            <select value={fromUserId} onChange={e => { setFromUserId(e.target.value); if (e.target.value === toUserId) setToUserId(''); }} className={field}>
               <option value="">From…</option>
               {tenantUsers.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
             <select value={toUserId} onChange={e => setToUserId(e.target.value)} className={field}>
               <option value="">To…</option>
-              {tenantUsers.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+              {tenantUsers.filter(u => u.id !== fromUserId).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
           </div>
           <div className="flex justify-end gap-2">
