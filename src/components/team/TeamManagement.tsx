@@ -389,6 +389,7 @@ export const TeamManagement: React.FC = () => {
       {/* Project access matrix */}
       <div className="space-y-3">
         <h3 className="text-sm font-bold text-white flex items-center gap-2"><ShieldCheck size={16} className="text-emerald-400" /> Who can see which project</h3>
+        <p className="text-[11px] text-slate-400">People in a project's team can open it automatically (<span className="text-violet-300">✓ team</span>). Tick a box to give someone outside the team access too.</p>
         {managedProjects.length === 0 ? (
           <p className="text-xs text-slate-400">No projects yet. Click <b>New project</b> to create the first one.</p>
         ) : (
@@ -418,12 +419,15 @@ export const TeamManagement: React.FC = () => {
                     <td className="px-3 py-2 text-white whitespace-nowrap">{u.name} <RoleBadge role={u.role} /></td>
                     {managedProjects.map(p => {
                       const lead = p.leadId === u.id;
+                      const viaTeam = !!p.teamId && !!teams.find(t => t.id === p.teamId)?.memberIds.includes(u.id);
                       return (
                         <td key={p.id} className="px-3 py-2 text-center">
                           {u.role === 'admin' ? (
                             <span className="text-[10px] text-slate-500">sees all</span>
                           ) : lead ? (
                             <span className="text-[10px] text-blue-300">lead</span>
+                          ) : viaTeam ? (
+                            <span className="text-[10px] text-violet-300" title={`In the ${teamName_(p.teamId)} team, which owns this project`}>✓ team</span>
                           ) : (
                             <input type="checkbox" checked={isMember(p.id, u.id)} onChange={e => setProjectMember(p.id, u.id, e.target.checked)} className="accent-indigo-500 w-4 h-4" />
                           )}

@@ -34,6 +34,7 @@ Never add the secret / service_role key to Vercel or the code.
 
 ## Database updates
 Run each file in `supabase/migrations` once, in number order, in Supabase → SQL Editor.
+`009_team_members_see_team_projects.sql` lets team members open their team's projects.
 `008_teams_and_workload.sql` adds teams, the stricter User view (own tasks only), user comments,
 and the workload / backlog settings. Run it **before** merging the app change that uses it.
 
@@ -48,5 +49,5 @@ npm run dev
 ```
 cd /tmp && npm i @electric-sql/pglite
 cd supabase/migrations
-node ../test-access-rules.mjs 001_*.sql 003_*.sql 004_*.sql 005_*.sql 006_*.sql 007_*.sql 008_*.sql
+node ../test-access-rules.mjs 001_*.sql 003_*.sql 004_*.sql 005_*.sql 006_*.sql 007_*.sql 008_*.sql 009_*.sql
 ```
