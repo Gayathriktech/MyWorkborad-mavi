@@ -35,6 +35,7 @@ export const toUser = (r: any): User => ({
   hourlyCapacity: r.weekly_hours ?? 40,
   phone: r.phone || undefined,
   status: 'active',
+  joinedAt: r.created_at ? String(r.created_at).slice(0, 10) : undefined,
 });
 
 export const toProject = (r: any): Project => ({
