@@ -27,6 +27,7 @@ export interface User {
   currentStoryPoints?: number;
   phone?: string;
   status: 'active' | 'away' | 'offline';
+  joinedAt?: string; // YYYY-MM-DD, when they were added (visible to admins / their lead)
 }
 
 export interface Tenant {
@@ -160,6 +161,7 @@ export type ActiveView =
   | 'notes' 
   | 'team' 
   | 'brand' 
+  | 'timesheet'
   | 'settings';
 
 export interface FilterState {

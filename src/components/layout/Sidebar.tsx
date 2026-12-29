@@ -14,7 +14,8 @@ import {
   Flame, 
   Download, 
   Upload, 
-  CalendarCheck
+  CalendarCheck,
+  Clock
 } from 'lucide-react';
 
 export const Sidebar: React.FC = () => {
@@ -51,6 +52,7 @@ export const Sidebar: React.FC = () => {
     { id: 'table', label: 'Table / List', icon: Table },
     { id: 'notes', label: 'Meetings & Notes', icon: FileText, count: tenantMeetingNotes.length },
     { id: 'team', label: isAdmin ? 'Team & Access' : 'Team', icon: Users },
+    { id: 'timesheet', label: 'Timesheet', icon: Clock },
     ...(isAdmin ? [{ id: 'brand' as ActiveView, label: 'Brand & Logo', icon: Palette }] : []),
   ];
 

@@ -12,6 +12,7 @@ import { MeetingMinutesHub } from './components/notes/MeetingMinutesHub';
 import { TeamManagement } from './components/team/TeamManagement';
 import { BrandCustomizer } from './components/brand/BrandCustomizer';
 import { TaskModal } from './components/board/TaskModal';
+import { TimesheetView } from './components/timesheet/TimesheetView';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 
 const MainWorkspaceContent: React.FC = () => {
@@ -71,6 +72,7 @@ const MainWorkspaceContent: React.FC = () => {
           )}
           {activeView === 'team' && <TeamManagement />}
           {activeView === 'brand' && isAdmin && <BrandCustomizer />}
+          {activeView === 'timesheet' && <TimesheetView />}
         </main>
       </div>
 

@@ -118,4 +118,33 @@ insert into tasks(tenant_id,project_id,key,title,assignee_id) values ('${T}','20
 check('team member sees team project', keys(await as('newseller','select name from projects')), ['Sales Q1']);
 check('team member still sees only own tasks', keys(await as('newseller','select key from tasks')), ['S-3']);
 
+// ---------- 010: timesheet ----------
+const isErr = r => String(r).startsWith('ERR');
+check('seller checks in', isErr(await as('seller','select check_in()')), false);
+check('cannot check in twice', isErr(await as('seller','select check_in()')), true);
+check('cannot check out before... (checked in, so ok)', isErr(await as('seller','select check_out()')), false);
+check('cannot check out twice', isErr(await as('seller','select check_out()')), true);
+check('user cannot write attendance directly', isErr(await as('seller',`insert into attendance(tenant_id,user_id,work_date,check_in) values ('${T}','${S1}','2020-01-01',now())`)), true);
+check('user cannot fake check-in time', isErr(await as('seller',`update attendance set check_in = now() - interval '3 hours'`)) || keys(await as('admin',`select (check_in > now() - interval '1 minute') from attendance where user_id='${S1}'`))[0] === true, true);
+await as('newseller','select check_in()');
+check('team lead sees team attendance', (await as('saleslead','select user_id from attendance')).length, 2);
+check('other lead sees none', (await as('lead','select user_id from attendance')).length, 0);
+check('user sees only own attendance', (await as('seller','select user_id from attendance')).length, 1);
+check('admin sees all attendance', (await as('admin','select user_id from attendance')).length, 2);
+check('admin corrects attendance', isErr(await as('admin',`update attendance set note='fixed', edited_by='${U.admin}' where user_id='${S1}'`)), false);
+// leave (Mon 2027-03-01 .. Fri 2027-03-05 = 5 working days, Sunday off)
+check('apply casual leave', isErr(await as('seller',`select apply_leave('casual','2027-03-01','2027-03-05',false,'trip')`)), false);
+check('days counted (5)', keys(await as('seller',`select days::int from leave_requests`)), [5]);
+check('overlapping leave refused', isErr(await as('seller',`select apply_leave('sick','2027-03-03','2027-03-03',false,'x')`)), true);
+check('user cannot approve', isErr(await as('seller',`select decide_leave(id,true,'') from leave_requests`)), true);
+check('team lead cannot approve', isErr(await as('saleslead',`select decide_leave(id,true,'') from leave_requests`)), true);
+check('team lead sees team leave', (await as('saleslead','select id from leave_requests')).length, 1);
+check('user cannot edit leave directly', isErr(await as('seller',`update leave_requests set status='approved'`)) || keys(await as('admin','select status from leave_requests'))[0]==='pending', true);
+check('admin approves', isErr(await as('admin',`select decide_leave(id,true,'ok') from leave_requests`)), false);
+check('status approved', keys(await as('admin','select status from leave_requests')), ['approved']);
+check('over balance refused (12 casual)', isErr(await as('seller',`select apply_leave('casual','2027-04-01','2027-04-12',false,'long')`)), true);
+check('unpaid has no limit', isErr(await as('seller',`select apply_leave('unpaid','2027-04-01','2027-04-12',false,'long')`)), false);
+check('cancel own pending', isErr(await as('seller',`select cancel_leave(id) from leave_requests where leave_type='unpaid'`)), false);
+check('half day = 0.5', keys(await as('newseller',`select (apply_leave('sick','2027-05-03','2027-05-03',true,'dr')).days::float8`)), [0.5]);
+
 console.log(fails? fails+' FAILED':'ALL PASSED');
