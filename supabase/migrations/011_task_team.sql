@@ -10,6 +10,11 @@
 alter table public.tasks add column if not exists team_id uuid references public.teams(id) on delete set null;
 create index if not exists tasks_team_idx on public.tasks(team_id);
 
+-- Existing tasks take the team of their project (done before the protection trigger below).
+drop trigger if exists tasks_protect_team on public.tasks;
+update public.tasks t set team_id = p.team_id
+  from public.projects p where p.id = t.project_id and t.team_id is null and p.team_id is not null;
+
 -- Am I the lead of this task's team?
 create or replace function public.leads_task_team(tm uuid) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -37,7 +42,8 @@ create policy task_update on public.tasks for update
 create or replace function public.protect_task_team() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if new.team_id is distinct from old.team_id
+  -- auth.uid() is empty for the Supabase dashboard / server; only app users are checked.
+  if auth.uid() is not null and new.team_id is distinct from old.team_id
      and not (public.is_admin() or public.leads_project(old.project_id) or public.leads_task_team(old.team_id)) then
     raise exception 'Only an admin or the team lead can change the team of a task';
   end if;
@@ -47,9 +53,6 @@ drop trigger if exists tasks_protect_team on public.tasks;
 create trigger tasks_protect_team before update of team_id on public.tasks
   for each row execute function public.protect_task_team();
 
--- Existing tasks take the team of their project.
-update public.tasks t set team_id = p.team_id
-  from public.projects p where p.id = t.project_id and t.team_id is null and p.team_id is not null;
 
 -- The task's team lead can edit details too (other users: move, tick subtasks, comment).
 create or replace function public.protect_task_fields() returns trigger
